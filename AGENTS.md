@@ -8,7 +8,7 @@ This Flutter application targets Android. `lib/main.dart` initializes the app; `
 
 ## Build, Test, and Development Commands
 
-Use Flutter 3.47 with Dart satisfying `pubspec.yaml` (`^3.13.5`) and an Android SDK.
+Use Flutter 3.50 with Dart satisfying `pubspec.yaml` (`^3.13.5`) and an Android SDK.
 
 - `flutter pub get`: install dependencies.
 - `flutter run -d <android-device-id>`: launch locally.
