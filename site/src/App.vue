@@ -11,6 +11,7 @@ import vueLicense from '../../licenses/Vue-MIT.txt?url'
 
 const repository = 'https://github.com/Alchemist-Aloha/NovaToll'
 const releases = `${repository}/releases/latest`
+const videoEmbedUrl = 'https://www.youtube-nocookie.com/embed/bFfG1gzdTUk?rel=0'
 const activeStep = ref(0)
 const preview = ref(null)
 const previewImage = ref(null)
@@ -78,12 +79,15 @@ function openPreview(image) {
         <p class="quiet">No account. Your saved trips stay on your device.</p>
       </div>
       <div class="hero-visual">
-        <div class="phone-backdrop" aria-hidden="true"></div>
-        <p class="visual-note">One route.<br /><em>A clearer picture.</em></p>
-        <button class="phone hero-phone" @click="openPreview(steps[1])" aria-label="Enlarge the trip estimate screenshot">
-          <img :src="estimateScreen" width="945" height="2048" :alt="steps[1].alt" fetchpriority="high" />
-        </button>
-        <p class="image-caption">Actual app screen. Example estimate; prices change.</p>
+        <div class="video-frame">
+          <iframe
+            :src="videoEmbedUrl"
+            title="Northern Virginia Express Lanes: Know the Whole Toll First (Nova Toll)"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allowfullscreen
+          ></iframe>
+        </div>
       </div>
     </section>
 
