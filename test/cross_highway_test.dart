@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -517,13 +518,19 @@ void main() {
         expect(restored.saved, hasLength(1));
         restored.applyTrip(restored.saved.single);
         restored.setChoosingEntry(false);
-        for (
-          var i = 0;
-          i < 30 && (restored.mapRoutes.isEmpty || restored.pricingBusy);
-          i++
-        ) {
-          await Future<void>.delayed(Duration.zero);
+        final restoredReady = Completer<void>();
+        void onRestoredChanged() {
+          if (!restored.mapBusy &&
+              !restored.pricingBusy &&
+              !restoredReady.isCompleted) {
+            restoredReady.complete();
+          }
         }
+
+        restored.addListener(onRestoredChanged);
+        onRestoredChanged();
+        await restoredReady.future;
+        restored.removeListener(onRestoredChanged);
         expect(restored.trip?['exit'], destination['id']);
         expect(restored.quote?['error'], isNull);
         expect(restored.quote?['price'], isA<num>());
