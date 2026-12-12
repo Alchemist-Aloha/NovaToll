@@ -2,10 +2,12 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../brand.dart';
 import '../formatting.dart';
 import '../planner_controller.dart';
 import '../pricing.dart';
 import '../route_map.dart';
+import '../widgets/notice_banner.dart';
 import '../widgets/trip_estimate.dart';
 
 class MapRoutePage extends StatefulWidget {
@@ -163,11 +165,12 @@ class _MapRoutePageState extends State<MapRoutePage> {
                 detailsScroll = scroll;
                 return Material(
                   color: colors.surfaceContainerLow,
-                  elevation: 3,
+                  elevation: 6,
+                  shadowColor: colors.shadow.withValues(alpha: .35),
                   clipBehavior: Clip.antiAlias,
                   shape: const RoundedRectangleBorder(
                     borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(28),
+                      top: Radius.circular(24),
                     ),
                   ),
                   child: ListView(
@@ -203,7 +206,7 @@ class _MapRoutePageState extends State<MapRoutePage> {
               height: 4,
               margin: const EdgeInsets.only(top: 12, bottom: 8),
               decoration: BoxDecoration(
-                color: colors.onSurfaceVariant,
+                color: colors.outline,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -236,17 +239,24 @@ class _MapRoutePageState extends State<MapRoutePage> {
                             child: Text(
                               money(c.quote!['price']),
                               key: const ValueKey('estimate-amount'),
-                              style: text.headlineLarge?.copyWith(
-                                color: colors.primary,
-                              ),
+                              style: amountStyle(context, 48),
                             ),
                           ),
                         )
                       else
-                        Text(
-                          c.quote?['error'] as String? ??
-                              'Estimate unavailable',
-                          style: text.titleLarge,
+                        // Price Truth Rule: an incomplete or unavailable total
+                        // reads differently from a full amount.
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            c.quote?['knownPrice'] is num
+                                ? 'Incomplete total'
+                                : 'Total unavailable',
+                            style: amountStyle(
+                              context,
+                              28,
+                            ).copyWith(color: colors.onSurfaceVariant),
+                          ),
                         ),
                     ],
                   )
@@ -300,53 +310,55 @@ class _MapRoutePageState extends State<MapRoutePage> {
       if (c.notice.isNotEmpty && !c.mapBusy)
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: Material(
-            color: colors.errorContainer,
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      c.notice,
-                      style: text.bodyMedium?.copyWith(
-                        color: colors.onErrorContainer,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Dismiss notice',
-                    onPressed: c.dismissNotice,
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-            ),
+          child: NoticeBanner(
+            c.notice,
+            tone: NoticeTone.error,
+            onDismiss: c.dismissNotice,
           ),
         ),
-      const SizedBox(height: 12),
-      stop('A', 'Entry', c.mapOriginLabel, true),
-      stop('B', 'Exit', c.trip?['exitLabel'] as String?, false),
+      const SizedBox(height: 16),
+      Card(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            stop('A', 'Entry', c.mapOriginLabel, true),
+            const Divider(height: 1, indent: 64),
+            stop('B', 'Exit', c.trip?['exitLabel'] as String?, false),
+          ],
+        ),
+      ),
       if (hasEstimate) ...[
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         Text(
           '${roadNames[c.trip!['road']]} · ${c.trip!['dir']}',
           style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
         ),
-        const Divider(height: 32),
+        const SizedBox(height: 20),
         TripEstimate(controller: c, onEdit: widget.onEdit),
       ] else ...[
         const SizedBox(height: 16),
-        FilledButton.tonalIcon(
+        OutlinedButton.icon(
           onPressed: widget.onManual,
           icon: const Icon(Icons.edit_road_outlined),
           label: const Text('Choose route by road'),
         ),
         const SizedBox(height: 16),
-        Text(
-          'Drag with one finger. Pinch with two to zoom. Ramp positions are approximate.',
-          style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.touch_app_outlined,
+              size: 18,
+              color: colors.onSurfaceVariant,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Drag with one finger. Pinch with two to zoom. Ramp positions are approximate.',
+                style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+              ),
+            ),
+          ],
         ),
       ],
     ];
@@ -355,17 +367,21 @@ class _MapRoutePageState extends State<MapRoutePage> {
   Widget stop(String letter, String label, String? value, bool entry) {
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+    final palette = NovaPalette.of(context);
     return ListTile(
-      contentPadding: EdgeInsets.zero,
+      contentPadding: const EdgeInsets.fromLTRB(14, 4, 10, 4),
+      shape: const RoundedRectangleBorder(),
       leading: CircleAvatar(
         radius: 18,
-        backgroundColor: entry
-            ? colors.primaryContainer
-            : colors.tertiaryContainer,
-        foregroundColor: entry
-            ? colors.onPrimaryContainer
-            : colors.onTertiaryContainer,
-        child: Text(letter),
+        backgroundColor: entry ? palette.entry : palette.exit,
+        foregroundColor: entry ? palette.onEntry : palette.onExit,
+        child: Text(
+          letter,
+          style: const TextStyle(
+            fontFamily: 'Manrope',
+            fontWeight: FontWeight.w700,
+          ),
+        ),
       ),
       title: Text(
         label,
@@ -377,7 +393,7 @@ class _MapRoutePageState extends State<MapRoutePage> {
           color: value == null ? colors.onSurfaceVariant : colors.onSurface,
         ),
       ),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
       onTap: () => chooseStop(entry),
     );
   }
