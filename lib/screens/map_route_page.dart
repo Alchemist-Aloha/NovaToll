@@ -30,7 +30,8 @@ class _MapRoutePageState extends State<MapRoutePage> {
   final sheet = DraggableScrollableController();
   final sideScroll = ScrollController();
   ScrollController? detailsScroll;
-  double extent = .40;
+  static const _restingExtent = .40;
+  double extent = _restingExtent;
   bool editingMap = false;
   Json? lastTrip;
   PlannerController get c => widget.controller;
@@ -91,7 +92,7 @@ class _MapRoutePageState extends State<MapRoutePage> {
     expandTo(.30);
   }
 
-  Widget buildMap(double bottomPadding) => RouteMap(
+  Widget buildMap(double bottomPadding, {double? fitBottomPadding}) => RouteMap(
     key: const ValueKey('planning-map'),
     ramps: c.mapRecords,
     onChoose: (records) => c.selectMap(records, widget.choose),
@@ -109,6 +110,7 @@ class _MapRoutePageState extends State<MapRoutePage> {
               )
               .toSet(),
     bottomPadding: bottomPadding,
+    fitBottomPadding: fitBottomPadding,
   );
 
   @override
@@ -144,7 +146,12 @@ class _MapRoutePageState extends State<MapRoutePage> {
       return Stack(
         fit: StackFit.expand,
         children: [
-          buildMap(bounds.maxHeight * extent),
+          // The map is fitted once above the resting sheet height; pulling
+          // the sheet up covers the map rather than rescaling it.
+          buildMap(
+            bounds.maxHeight * extent,
+            fitBottomPadding: bounds.maxHeight * _restingExtent,
+          ),
           NotificationListener<DraggableScrollableNotification>(
             onNotification: (notification) {
               if ((extent - notification.extent).abs() > .001) {
@@ -155,7 +162,7 @@ class _MapRoutePageState extends State<MapRoutePage> {
             child: DraggableScrollableSheet(
               key: const ValueKey('trip-sheet'),
               controller: sheet,
-              initialChildSize: .40,
+              initialChildSize: _restingExtent,
               minChildSize: .18,
               maxChildSize: .92,
               snap: true,

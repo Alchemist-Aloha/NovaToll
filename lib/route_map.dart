@@ -18,6 +18,7 @@ class RouteMap extends StatefulWidget {
     this.exitId,
     this.reachableIds,
     this.bottomPadding = 0,
+    this.fitBottomPadding,
   });
 
   final List<Map<String, dynamic>> ramps;
@@ -25,7 +26,15 @@ class RouteMap extends StatefulWidget {
   final String? entryId;
   final String? exitId;
   final Set<String>? reachableIds;
+
+  /// Height currently covered by an overlay such as the trip sheet. Only the
+  /// floating map controls follow it; the artwork does not move or rescale.
   final double bottomPadding;
+
+  /// Bottom inset the artwork is fitted and clamped against. Defaults to
+  /// [bottomPadding]. Pass a fixed value so a moving overlay simply covers
+  /// the map instead of rescaling it.
+  final double? fitBottomPadding;
 
   @override
   State<RouteMap> createState() => _RouteMapState();
@@ -58,10 +67,16 @@ class _RouteMapState extends State<RouteMap> {
   bool _fitPending = false;
   static const _minimumUsableHeight = 80.0;
 
+  double get _fitPadding => widget.fitBottomPadding ?? widget.bottomPadding;
+
   double get _usableHeight => math.max(
     _minimumUsableHeight,
-    _viewport.height - _mapInset * 2 - widget.bottomPadding,
+    _viewport.height - _mapInset * 2 - _fitPadding,
   );
+
+  /// Map height left visible above the overlay, for placing controls.
+  double get _visibleHeight =>
+      _viewport.height - _mapInset * 2 - widget.bottomPadding;
 
   double get _minimumScale => math.min(
     (_viewport.width - _mapInset * 2) / _mapWidth,
@@ -316,7 +331,7 @@ class _RouteMapState extends State<RouteMap> {
     }
     _controller.value = _fitMatrix;
     _fittedViewport = _viewport;
-    _fittedBottomPadding = widget.bottomPadding;
+    _fittedBottomPadding = _fitPadding;
     _userInteracted = false;
     if (mounted) setState(() => _didFit = true);
   }
@@ -324,8 +339,7 @@ class _RouteMapState extends State<RouteMap> {
   void _scheduleFit() {
     if (_fitPending) return;
     final geometryChanged =
-        _fittedViewport != _viewport ||
-        _fittedBottomPadding != widget.bottomPadding;
+        _fittedViewport != _viewport || _fittedBottomPadding != _fitPadding;
     if (_didFit && !geometryChanged) return;
     _fitPending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -335,7 +349,7 @@ class _RouteMapState extends State<RouteMap> {
         _fit();
       } else {
         _fittedViewport = _viewport;
-        _fittedBottomPadding = widget.bottomPadding;
+        _fittedBottomPadding = _fitPadding;
         _onTransform();
       }
     });
@@ -349,7 +363,10 @@ class _RouteMapState extends State<RouteMap> {
       _fit();
       return;
     }
-    final center = Offset(_viewport.width / 2, _mapInset + _usableHeight / 2);
+    final visible = _visibleHeight
+        .clamp(_minimumUsableHeight, _usableHeight)
+        .toDouble();
+    final center = Offset(_viewport.width / 2, _mapInset + visible / 2);
     final scene = MatrixUtils.transformPoint(
       _controller.value.clone()..invert(),
       center,
@@ -494,7 +511,7 @@ class _RouteMapState extends State<RouteMap> {
                         ),
                       ),
                     ),
-                    if (_usableHeight >= 232)
+                    if (_visibleHeight >= 232)
                       Positioned(
                         right: 12,
                         bottom: 16 + widget.bottomPadding,
