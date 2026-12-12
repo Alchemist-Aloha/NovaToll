@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../formatting.dart';
 import '../planner_controller.dart';
 import '../pricing.dart';
+import '../widgets/notice_banner.dart';
 
 class ManualRoutePage extends StatelessWidget {
   const ManualRoutePage({
@@ -90,7 +91,8 @@ class ManualRoutePage extends StatelessWidget {
               children: [
                 Text(
                   'Choose the original entry where your express-lane trip begins.',
-                  style: Theme.of(context).textTheme.bodyMedium,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: scheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 20),
                 _choice(
@@ -116,9 +118,7 @@ class ManualRoutePage extends StatelessWidget {
                 Semantics(
                   label: 'Travel direction',
                   child: SegmentedButton<String>(
-                    style: const ButtonStyle(
-                      minimumSize: WidgetStatePropertyAll(Size(48, 48)),
-                    ),
+                    showSelectedIcon: false,
                     segments: [
                       for (final d in directions)
                         ButtonSegment(
@@ -187,28 +187,16 @@ class ManualRoutePage extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   'Includes verified connections beyond the starting highway. GP = general-purpose lanes; EL = Express Lanes.',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
                 ),
                 if (c.notice.isNotEmpty && !c.mapBusy)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: Material(
-                      color: scheme.errorContainer,
-                      borderRadius: BorderRadius.circular(12),
-                      child: ListTile(
-                        title: Text(
-                          c.notice,
-                          style: TextStyle(color: scheme.onErrorContainer),
-                        ),
-                        trailing: IconButton(
-                          tooltip: 'Dismiss notice',
-                          onPressed: c.dismissNotice,
-                          icon: Icon(
-                            Icons.close,
-                            color: scheme.onErrorContainer,
-                          ),
-                        ),
-                      ),
+                    child: NoticeBanner(
+                      c.notice,
+                      tone: NoticeTone.error,
+                      onDismiss: c.dismissNotice,
                     ),
                   ),
                 const SizedBox(height: 18),
@@ -220,24 +208,34 @@ class ManualRoutePage extends StatelessWidget {
                 ),
                 const SizedBox(height: 28),
                 Card(
-                  color: scheme.surfaceContainerLow,
-                  elevation: 0,
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          'Start near you',
-                          style: Theme.of(context).textTheme.titleLarge,
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.near_me_outlined,
+                              color: scheme.tertiary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Start near you',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 8),
                         Text(
                           'Use your location to suggest a nearby entry. Your coordinates stay on this device.',
-                          style: Theme.of(context).textTheme.bodyMedium,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: scheme.onSurfaceVariant),
                         ),
                         const SizedBox(height: 14),
-                        FilledButton.tonalIcon(
+                        OutlinedButton.icon(
                           onPressed: c.gpsBusy ? null : () => c.useGps(choose),
                           icon: c.gpsBusy
                               ? const SizedBox.square(
@@ -256,7 +254,7 @@ class ManualRoutePage extends StatelessWidget {
                         if (c.gpsStatus.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(top: 12),
-                            child: Text(c.gpsStatus),
+                            child: NoticeBanner(c.gpsStatus),
                           ),
                         const SizedBox(height: 8),
                         ExpansionTile(
@@ -264,9 +262,13 @@ class ManualRoutePage extends StatelessWidget {
                           tilePadding: EdgeInsets.zero,
                           childrenPadding: EdgeInsets.zero,
                           children: [
-                            Text(
-                              'GPS heading is used only when the device reports reliable movement. Otherwise, confirm your direction manually. If you are already in the lanes, choose your original entry.',
-                              style: Theme.of(context).textTheme.bodyMedium,
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Text(
+                                'GPS heading is used only when the device reports reliable movement. Otherwise, confirm your direction manually. If you are already in the lanes, choose your original entry.',
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(color: scheme.onSurfaceVariant),
+                              ),
                             ),
                           ],
                         ),

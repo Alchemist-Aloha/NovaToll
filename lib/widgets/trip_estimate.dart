@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../brand.dart';
 import '../formatting.dart';
 import '../planner_controller.dart';
+import 'notice_banner.dart';
 
 class TripEstimate extends StatelessWidget {
   const TripEstimate({
@@ -43,31 +45,66 @@ class TripEstimate extends StatelessWidget {
     ];
   }
 
+  Future<void> _open(BuildContext context, String url) async {
+    try {
+      if (!await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      )) {
+        throw StateError('No browser');
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open the official toll website.'),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = controller;
     final q = c.quote;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    Widget note(String text, {bool error = false}) => Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: error ? scheme.errorContainer : scheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: error ? scheme.onErrorContainer : scheme.onSecondaryContainer,
-        ),
-      ),
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
     );
     final officialSources = _officialSources(
       c.trip,
       q,
       c.trip == null ? const [] : c.service.routeRoads(c.trip!),
+    );
+    final legs = (q?['legs'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>();
+    final notes = <Widget>[
+      if (q?['error'] case final String error)
+        NoticeBanner(error, tone: NoticeTone.error),
+      if (q?['knownPrice'] is num)
+        NoticeBanner(
+          'Known subtotal: ${money(q!['knownPrice'])}. The full trip toll is incomplete.',
+        ),
+      if (q?['warning'] case final String warning when warning.isNotEmpty)
+        NoticeBanner(warning),
+      if (q?['note'] case final String value when value.isNotEmpty)
+        NoticeBanner(value),
+    ];
+    Widget meta(IconData icon, String text) => Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, size: 16, color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: muted)),
+        ],
+      ),
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -75,46 +112,71 @@ class TripEstimate extends StatelessWidget {
       children: [
         Text(
           'Standard vehicle · Paid E-ZPass trip',
-          style: theme.textTheme.bodyMedium,
-        ),
-        if (q?['error'] case final String error) note(error, error: true),
-        if (q?['knownPrice'] is num)
-          note(
-            'Known subtotal: ${money(q!['knownPrice'])}. The full trip toll is incomplete.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
           ),
-        if (q?['warning'] case final String warning when warning.isNotEmpty)
-          note(warning),
-        if (q?['note'] case final String value when value.isNotEmpty)
-          note(value),
-        for (final leg
-            in (q?['legs'] as List<dynamic>? ?? const [])
-                .cast<Map<String, dynamic>>())
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: Text('${leg['road'] ?? 'Road segment'}')),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    leg['price'] is num
-                        ? money(leg['price'])
-                        : '${leg['error'] ?? 'Unavailable'}',
-                    textAlign: TextAlign.end,
+        ),
+        for (final note in notes) ...[const SizedBox(height: 10), note],
+        if (legs.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Route components',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 4),
+                  for (final (i, leg) in legs.indexed) ...[
+                    if (i > 0) const Divider(height: 1),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: Text('${leg['road'] ?? 'Road segment'}'),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              leg['price'] is num
+                                  ? money(leg['price'])
+                                  : '${leg['error'] ?? 'Unavailable'}',
+                              textAlign: TextAlign.end,
+                              style: leg['price'] is num
+                                  ? const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: Brand.tabular,
+                                    )
+                                  : TextStyle(color: scheme.error),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
+        ],
+        const SizedBox(height: 8),
         if (q?['fetchedAt'] is String)
-          Text(
+          meta(
+            Icons.schedule,
             'Fetched ${easternTime('${q!['fetchedAt']}')}. Fetch time does not prove a new rate.',
-            style: theme.textTheme.bodySmall,
           ),
         if (q?['source'] is String)
-          Text('Source: ${q!['source']}', style: theme.textTheme.bodySmall),
-        const SizedBox(height: 16),
+          meta(Icons.verified_outlined, 'Source: ${q!['source']}'),
+        const SizedBox(height: 20),
         FilledButton.icon(
           onPressed: c.tripSaved ? null : c.saveTrip,
           icon: Icon(
@@ -122,17 +184,37 @@ class TripEstimate extends StatelessWidget {
           ),
           label: Text(c.tripSaved ? 'Trip saved' : 'Save this trip'),
         ),
-        const SizedBox(height: 8),
-        FilledButton.tonalIcon(
-          onPressed: c.pricingBusy ? null : c.refresh,
-          icon: const Icon(Icons.refresh),
-          label: Text(c.pricingBusy ? 'Checking price…' : 'Refresh price'),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, box) {
+            final refresh = OutlinedButton.icon(
+              onPressed: c.pricingBusy ? null : c.refresh,
+              icon: const Icon(Icons.refresh),
+              label: Text(c.pricingBusy ? 'Checking…' : 'Refresh price'),
+            );
+            final edit = OutlinedButton.icon(
+              onPressed: onEdit,
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Edit route'),
+            );
+            // Side by side only when both labels fit at the current text size.
+            if (box.maxWidth / MediaQuery.textScalerOf(context).scale(1) <
+                330) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [refresh, const SizedBox(height: 10), edit],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: refresh),
+                const SizedBox(width: 10),
+                Expanded(child: edit),
+              ],
+            );
+          },
         ),
-        TextButton.icon(
-          onPressed: onEdit,
-          icon: const Icon(Icons.edit_outlined),
-          label: const Text('Edit route'),
-        ),
+        const SizedBox(height: 4),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Refresh every 60 seconds'),
@@ -141,35 +223,25 @@ class TripEstimate extends StatelessWidget {
           onChanged: c.setAutoRefresh,
         ),
         if (officialSources.isNotEmpty) ...[
-          const SizedBox(height: 8),
+          const Divider(height: 24),
           Text(
             'Official toll check websites',
             style: theme.textTheme.titleSmall,
           ),
+          const SizedBox(height: 4),
           for (final source in officialSources)
-            TextButton.icon(
-              onPressed: () async {
-                try {
-                  if (!await launchUrl(
-                    Uri.parse(source['url']!),
-                    mode: LaunchMode.externalApplication,
-                  )) {
-                    throw StateError('No browser');
-                  }
-                } catch (_) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Could not open the official toll website.',
-                        ),
-                      ),
-                    );
-                  }
-                }
-              },
-              icon: const Icon(Icons.open_in_new),
-              label: Text(source['label']!),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              leading: Icon(Icons.open_in_new, color: scheme.tertiary),
+              title: Text(
+                source['label']!,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.tertiary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onTap: () => _open(context, source['url']!),
             ),
         ],
       ],

@@ -18,6 +18,18 @@ class _PreviewPricing extends PricingService {
       await super.load();
     }
   }
+
+  // Deterministic connected-trip fixture so previews never touch the network.
+  @override
+  Future<Json> quote(Json trip) async => {
+    'price': 8.4,
+    'legs': [
+      {'road': 'I-495 Express Lanes', 'price': 5.15},
+      {'road': 'I-66 inside the Beltway', 'price': 3.25},
+    ],
+    'fetchedAt': '2026-10-15T13:00:00Z',
+    'source': 'Preview fixture',
+  };
 }
 
 void main() {
@@ -39,6 +51,7 @@ void main() {
       theme: ThemeMode.light,
       scale: 1.0,
       route: false,
+      estimate: false,
     ),
     (
       name: 'map-dark',
@@ -46,6 +59,7 @@ void main() {
       theme: ThemeMode.dark,
       scale: 1.0,
       route: false,
+      estimate: false,
     ),
     (
       name: 'route-light',
@@ -53,6 +67,7 @@ void main() {
       theme: ThemeMode.light,
       scale: 1.0,
       route: true,
+      estimate: false,
     ),
     (
       name: 'map-large-text',
@@ -60,6 +75,7 @@ void main() {
       theme: ThemeMode.light,
       scale: 1.5,
       route: false,
+      estimate: false,
     ),
     (
       name: 'map-landscape',
@@ -67,6 +83,7 @@ void main() {
       theme: ThemeMode.light,
       scale: 1.0,
       route: false,
+      estimate: false,
     ),
     (
       name: 'map-tablet',
@@ -74,6 +91,23 @@ void main() {
       theme: ThemeMode.light,
       scale: 1.0,
       route: false,
+      estimate: false,
+    ),
+    (
+      name: 'estimate-light',
+      size: const Size(390, 844),
+      theme: ThemeMode.light,
+      scale: 1.0,
+      route: false,
+      estimate: true,
+    ),
+    (
+      name: 'estimate-dark',
+      size: const Size(390, 844),
+      theme: ThemeMode.dark,
+      scale: 1.0,
+      route: false,
+      estimate: true,
     ),
   ];
   for (final scenario in scenarios) {
@@ -109,8 +143,39 @@ void main() {
         );
       });
       await tester.pumpAndSettle();
-      if (scenario.route) {
+      if (scenario.route || scenario.estimate) {
         await tester.tap(find.byKey(const ValueKey('tab-1')));
+        await tester.pumpAndSettle();
+      }
+      if (scenario.estimate) {
+        Future<void> pickFirst(String field) async {
+          await tester.tap(find.text(field));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find
+                .descendant(
+                  of: find.byType(BottomSheet),
+                  matching: find.byType(ListTile),
+                )
+                .first,
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        });
+        await tester.pumpAndSettle();
+        await pickFirst('Choose your entry');
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        });
+        await tester.pumpAndSettle();
+        await pickFirst('Choose your destination');
+        await tester.tap(find.text('Calculate this trip'));
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        });
         await tester.pumpAndSettle();
       }
       expect(tester.takeException(), isNull);

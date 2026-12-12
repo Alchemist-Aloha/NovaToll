@@ -246,6 +246,31 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('pulling the trip sheet covers the map without rescaling it', (
+    tester,
+  ) async {
+    await start(tester);
+    final controller = tester
+        .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+        .transformationController!;
+    final before = controller.value.clone();
+    await tester.tap(find.byTooltip('Expand trip details'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Collapse trip details'), findsOneWidget);
+    expect(controller.value, before);
+    await tester.drag(
+      find.byKey(const ValueKey('trip-sheet')),
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.value, before);
+    await tester.tap(find.byTooltip('Collapse trip details'));
+    await tester.pumpAndSettle();
+    expect(controller.value, before);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('full map control is tablet-only', (tester) async {
     final ramps = [
       {

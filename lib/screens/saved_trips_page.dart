@@ -21,26 +21,36 @@ class SavedTripsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final content = <Widget>[
-      Text('Saved on this device', style: theme.textTheme.bodyMedium),
+      Text(
+        'Saved on this device. No account or sync.',
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
       const SizedBox(height: 16),
     ];
     if (controller.saved.isEmpty) {
       content.add(
         Card(
-          elevation: 0,
-          color: theme.colorScheme.surfaceContainerLow,
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
             child: Column(
               children: [
-                const Icon(Icons.bookmark_border, size: 42),
+                CircleAvatar(
+                  radius: 28,
+                  backgroundColor: theme.colorScheme.tertiaryContainer,
+                  foregroundColor: theme.colorScheme.onTertiaryContainer,
+                  child: const Icon(Icons.bookmark_border, size: 28),
+                ),
                 const SizedBox(height: 12),
                 Text('No saved trips yet', style: theme.textTheme.titleMedium),
                 const SizedBox(height: 8),
                 Text(
                   'Save a route after checking its toll estimate.',
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 FilledButton(
@@ -56,15 +66,20 @@ class SavedTripsPage extends StatelessWidget {
       for (final trip in controller.saved) {
         content.add(
           Card(
-            elevation: 0,
-            margin: const EdgeInsets.only(bottom: 8),
+            margin: const EdgeInsets.only(bottom: 10),
+            clipBehavior: Clip.antiAlias,
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 16,
                 vertical: 6,
               ),
               onTap: () => onLoad(trip),
-              leading: const Icon(Icons.route),
+              shape: const RoundedRectangleBorder(),
+              leading: CircleAvatar(
+                backgroundColor: theme.colorScheme.secondaryContainer,
+                foregroundColor: theme.colorScheme.onSecondaryContainer,
+                child: const Icon(Icons.route, size: 20),
+              ),
               title: Text('${trip['entryLabel']} → ${trip['exitLabel']}'),
               subtitle: Text(
                 '${roadNames[trip['road']] ?? trip['road']} · ${trip['dir']}',

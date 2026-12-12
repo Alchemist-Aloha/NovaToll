@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'brand.dart';
+
 /// The supplied 1429 x 1707 artwork with image-calibrated ramp markers.
 ///
 /// RouteMap deliberately reports all records belonging to a selected visual
@@ -16,6 +18,7 @@ class RouteMap extends StatefulWidget {
     this.exitId,
     this.reachableIds,
     this.bottomPadding = 0,
+    this.fitBottomPadding,
   });
 
   final List<Map<String, dynamic>> ramps;
@@ -23,7 +26,15 @@ class RouteMap extends StatefulWidget {
   final String? entryId;
   final String? exitId;
   final Set<String>? reachableIds;
+
+  /// Height currently covered by an overlay such as the trip sheet. Only the
+  /// floating map controls follow it; the artwork does not move or rescale.
   final double bottomPadding;
+
+  /// Bottom inset the artwork is fitted and clamped against. Defaults to
+  /// [bottomPadding]. Pass a fixed value so a moving overlay simply covers
+  /// the map instead of rescaling it.
+  final double? fitBottomPadding;
 
   @override
   State<RouteMap> createState() => _RouteMapState();
@@ -56,10 +67,16 @@ class _RouteMapState extends State<RouteMap> {
   bool _fitPending = false;
   static const _minimumUsableHeight = 80.0;
 
+  double get _fitPadding => widget.fitBottomPadding ?? widget.bottomPadding;
+
   double get _usableHeight => math.max(
     _minimumUsableHeight,
-    _viewport.height - _mapInset * 2 - widget.bottomPadding,
+    _viewport.height - _mapInset * 2 - _fitPadding,
   );
+
+  /// Map height left visible above the overlay, for placing controls.
+  double get _visibleHeight =>
+      _viewport.height - _mapInset * 2 - widget.bottomPadding;
 
   double get _minimumScale => math.min(
     (_viewport.width - _mapInset * 2) / _mapWidth,
@@ -314,7 +331,7 @@ class _RouteMapState extends State<RouteMap> {
     }
     _controller.value = _fitMatrix;
     _fittedViewport = _viewport;
-    _fittedBottomPadding = widget.bottomPadding;
+    _fittedBottomPadding = _fitPadding;
     _userInteracted = false;
     if (mounted) setState(() => _didFit = true);
   }
@@ -322,8 +339,7 @@ class _RouteMapState extends State<RouteMap> {
   void _scheduleFit() {
     if (_fitPending) return;
     final geometryChanged =
-        _fittedViewport != _viewport ||
-        _fittedBottomPadding != widget.bottomPadding;
+        _fittedViewport != _viewport || _fittedBottomPadding != _fitPadding;
     if (_didFit && !geometryChanged) return;
     _fitPending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -333,7 +349,7 @@ class _RouteMapState extends State<RouteMap> {
         _fit();
       } else {
         _fittedViewport = _viewport;
-        _fittedBottomPadding = widget.bottomPadding;
+        _fittedBottomPadding = _fitPadding;
         _onTransform();
       }
     });
@@ -347,7 +363,10 @@ class _RouteMapState extends State<RouteMap> {
       _fit();
       return;
     }
-    final center = Offset(_viewport.width / 2, _mapInset + _usableHeight / 2);
+    final visible = _visibleHeight
+        .clamp(_minimumUsableHeight, _usableHeight)
+        .toDouble();
+    final center = Offset(_viewport.width / 2, _mapInset + visible / 2);
     final scene = MatrixUtils.transformPoint(
       _controller.value.clone()..invert(),
       center,
@@ -382,7 +401,6 @@ class _RouteMapState extends State<RouteMap> {
       unawaited(
         showModalBottomSheet<void>(
           context: context,
-          backgroundColor: Theme.of(context).colorScheme.surface,
           builder: (context) {
             return SafeArea(
               child: ListView(
@@ -391,17 +409,16 @@ class _RouteMapState extends State<RouteMap> {
                 children: [
                   Text(
                     'Choose the ramp at this point',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
+                  const SizedBox(height: 8),
                   for (final candidate in overlap)
                     ListTile(
+                      leading: const Icon(Icons.place_outlined),
                       title: Text(
                         '${_road(candidate.road)} · ${candidate.name}',
                       ),
+                      trailing: const Icon(Icons.chevron_right),
                       onTap: () {
                         Navigator.pop(context);
                         widget.onChoose(candidate.records);
@@ -453,11 +470,10 @@ class _RouteMapState extends State<RouteMap> {
             builder: (context, box) {
               _viewport = Size(box.maxWidth, box.maxHeight);
               _scheduleFit();
-              final colors = Theme.of(context).colorScheme;
               final showFullMap =
                   MediaQuery.sizeOf(context).shortestSide >= 600;
               return ClipRRect(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(Brand.mapRadius),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -495,7 +511,7 @@ class _RouteMapState extends State<RouteMap> {
                         ),
                       ),
                     ),
-                    if (_usableHeight >= 232)
+                    if (_visibleHeight >= 232)
                       Positioned(
                         right: 12,
                         bottom: 16 + widget.bottomPadding,
@@ -544,22 +560,18 @@ class _RouteMapState extends State<RouteMap> {
                         alignment: Alignment.bottomLeft,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: colors.surfaceContainerHighest.withValues(
-                              alpha: .92,
-                            ),
-                            borderRadius: BorderRadius.all(Radius.circular(5)),
+                            color: Brand.white.withValues(alpha: .94),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: Brand.line),
                           ),
-                          child: Padding(
+                          child: const Padding(
                             padding: EdgeInsets.symmetric(
                               horizontal: 9,
                               vertical: 5,
                             ),
                             child: Text(
                               'Illustrative map · not to scale',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: colors.onSurface,
-                              ),
+                              style: TextStyle(fontSize: 12, color: Brand.ink),
                             ),
                           ),
                         ),
@@ -575,8 +587,21 @@ class _RouteMapState extends State<RouteMap> {
     );
   }
 
-  Widget _mapButton(IconData icon, VoidCallback onPressed, String tooltip) =>
-      SizedBox(
+  // Local Elevation Rule: map controls are one of two places with shadows.
+  Widget _mapButton(IconData icon, VoidCallback onPressed, String tooltip) {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: Brand.ink.withValues(alpha: .18),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: SizedBox(
         width: 48,
         height: 48,
         child: Tooltip(
@@ -585,17 +610,17 @@ class _RouteMapState extends State<RouteMap> {
             onPressed: onPressed,
             icon: Icon(icon),
             style: IconButton.styleFrom(
-              backgroundColor: Theme.of(context)
-                  .colorScheme
-                  .surfaceContainerHigh,
-              foregroundColor: Theme.of(context).colorScheme.onSurface,
+              backgroundColor: colors.surfaceContainerLowest,
+              foregroundColor: colors.onSurface,
+              side: BorderSide(color: colors.outlineVariant),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 
   Widget _marker(_Point point) {
-    final colors = Theme.of(context).colorScheme;
     final origin = _selected(point, widget.entryId);
     final exit = _selected(point, widget.exitId);
     final reachable = _reachable(point);
@@ -628,23 +653,35 @@ class _RouteMapState extends State<RouteMap> {
               key: ValueKey('ramp-marker:${point.key}'),
               width: (origin || exit ? 34 : 20) / _scale.clamp(.01, 100),
               height: (origin || exit ? 34 : 20) / _scale.clamp(.01, 100),
+              // Fixed brand colors: the artwork is light in both themes.
+              // Usable dots are off-white with navy outlines, unavailable
+              // dots gray, entry A navy and exit B coral.
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: exit
-                    ? colors.error
+                    ? Brand.coral
                     : origin
-                    ? colors.primary
+                    ? Brand.ink
                     : reachable
-                    ? colors.primaryContainer
-                    : colors.surfaceContainerHighest,
+                    ? Brand.white
+                    : Brand.line,
                 border: Border.all(
-                  color: exit
-                      ? colors.onError
-                      : origin
-                      ? colors.onPrimary
-                      : colors.primary,
-                  width: (origin || exit ? 3 : 2) / _scale.clamp(.01, 100),
+                  color: origin || exit
+                      ? Brand.white
+                      : reachable
+                      ? Brand.ink
+                      : Brand.unavailable,
+                  width: (origin || exit ? 3 : 2.5) / _scale.clamp(.01, 100),
                 ),
+                boxShadow: origin || exit
+                    ? [
+                        BoxShadow(
+                          color: Brand.ink.withValues(alpha: .35),
+                          blurRadius: 6 / _scale.clamp(.01, 100),
+                          offset: Offset(0, 2 / _scale.clamp(.01, 100)),
+                        ),
+                      ]
+                    : null,
               ),
               child: (origin || exit)
                   ? Padding(
@@ -652,8 +689,9 @@ class _RouteMapState extends State<RouteMap> {
                       child: FittedBox(
                         child: Text(
                           origin ? 'A' : 'B',
-                          style: TextStyle(
-                            color: exit ? colors.onError : colors.onPrimary,
+                          style: const TextStyle(
+                            color: Brand.white,
+                            fontFamily: 'Manrope',
                             fontWeight: FontWeight.w700,
                           ),
                         ),
