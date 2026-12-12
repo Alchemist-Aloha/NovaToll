@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../brand.dart';
+import 'package:nova_toll/theme/brand.dart';
 
 enum NoticeTone { info, error }
 

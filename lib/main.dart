@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nova_toll/app.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 
-import 'app.dart';
-export 'app.dart' show NovaTollApp;
+export 'package:nova_toll/app.dart' show NovaTollApp;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();

@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import 'brand.dart';
+import 'package:nova_toll/theme/brand.dart';
 
 /// The supplied 1429 x 1707 artwork with image-calibrated ramp markers.
 ///
@@ -493,7 +493,7 @@ class _RouteMapState extends State<RouteMap> {
                           children: [
                             Positioned.fill(
                               child: Image.asset(
-                                'assets/map.png',
+                                'assets/images/map.png',
                                 fit: BoxFit.fill,
                               ),
                             ),

@@ -1,5 +1,5 @@
-@font-face { font-family: 'DM Sans'; src: url('../../assets/body.ttf') format('truetype'); font-display: swap; }
-@font-face { font-family: Manrope; src: url('../../assets/display.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'DM Sans'; src: url('../../assets/fonts/body.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: Manrope; src: url('../../assets/fonts/display.ttf') format('truetype'); font-weight: 700; font-display: swap; }
 
 :root {
   font-family: 'DM Sans', sans-serif;

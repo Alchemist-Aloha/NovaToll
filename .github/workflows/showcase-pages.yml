@@ -5,11 +5,11 @@ on:
     branches: [main, master]
     paths:
       - 'site/**'
-      - 'assets/manual_plan.jpg'
-      - 'assets/toll_estimate.jpg'
-      - 'assets/saved_routes.jpg'
-      - 'assets/body.ttf'
-      - 'assets/display.ttf'
+      - 'docs/images/manual_plan.jpg'
+      - 'docs/images/toll_estimate.jpg'
+      - 'docs/images/saved_routes.jpg'
+      - 'assets/fonts/body.ttf'
+      - 'assets/fonts/display.ttf'
       - 'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png'
       - 'LICENSE'
       - 'THIRD_PARTY_NOTICES.md'

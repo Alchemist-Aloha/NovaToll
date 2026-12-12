@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nova_toll/pricing.dart';
+import 'package:nova_toll/data/pricing.dart';
 
 // Use the real native HTTP transport instead of Flutter's test HTTP stub.
 class _LiveHttp extends HttpOverrides {}

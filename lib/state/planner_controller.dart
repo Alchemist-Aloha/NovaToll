@@ -3,9 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:nova_toll/data/pricing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-import 'pricing.dart';
 
 typedef ChooseRoute = Future<Json?> Function(
   String,
@@ -107,7 +106,7 @@ class PlannerController extends ChangeNotifier {
         if (decoded is List<dynamic>) {
           saved = decoded
               .whereType<Map<Object?, Object?>>()
-              .map((e) => Map<String, dynamic>.from(e))
+              .map(Map<String, dynamic>.from)
               .where(_validSaved)
               .toList();
         }

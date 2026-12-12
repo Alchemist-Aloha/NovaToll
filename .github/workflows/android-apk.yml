@@ -79,8 +79,16 @@ jobs:
           )
           PY
 
+      # Gradle plugin and dependency downloads occasionally fail transiently
+      # (for example, a repository briefly refusing the Kotlin plugin).
       - name: Build split APKs
-        run: flutter build apk --release --split-per-abi
+        run: |
+          for attempt in 1 2 3; do
+            flutter build apk --release --split-per-abi && exit 0
+            echo "::warning::APK build attempt $attempt failed; retrying"
+            sleep $((attempt * 30))
+          done
+          exit 1
 
       - name: Verify APKs
         run: |

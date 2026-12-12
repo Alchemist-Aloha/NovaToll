@@ -11,15 +11,15 @@ See the [Nova Toll showcase](https://alchemist-aloha.github.io/NovaToll/) for a 
 <table>
   <tr>
     <td align="center">
-      <img src="assets/manual_plan.jpg" alt="Manual route planner with highway, direction, entry, and destination controls" width="250">
+      <img src="docs/images/manual_plan.jpg" alt="Manual route planner with highway, direction, entry, and destination controls" width="250">
       <br><em>Plan a route manually</em>
     </td>
     <td align="center">
-      <img src="assets/toll_estimate.jpg" alt="Map view showing a Nova Toll trip estimate and route segments" width="250">
+      <img src="docs/images/toll_estimate.jpg" alt="Map view showing a Nova Toll trip estimate and route segments" width="250">
       <br><em>Review the toll estimate</em>
     </td>
     <td align="center">
-      <img src="assets/saved_routes.jpg" alt="Saved trips screen with reusable cross-highway routes" width="250">
+      <img src="docs/images/saved_routes.jpg" alt="Saved trips screen with reusable cross-highway routes" width="250">
       <br><em>Save frequent routes</em>
     </td>
   </tr>
@@ -80,9 +80,21 @@ No account is required. Saved trips stay on your device, with no account sync. I
 
 Location is optional and requested for a one-time entry suggestion. Your coordinates stay on your device and are not sent to toll services.
 
-## Contributing
+## Development
 
-For development setup, build commands, and testing guidance, see [Repository Guidelines](AGENTS.md).
+Requires Flutter 3.50 (Dart 3.13 or later) and an Android SDK.
+
+```sh
+flutter pub get
+flutter run -d <android-device-id>
+dart format lib test tool   # format
+flutter analyze             # static analysis
+flutter test                # unit and widget tests
+```
+
+See [architecture](docs/architecture.md) for how the code is organized,
+[Repository Guidelines](AGENTS.md) for conventions and release signing, and
+the [documentation index](docs/README.md) for builds and operator investigations.
 
 ## License
 

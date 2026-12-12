@@ -2,9 +2,9 @@
 
 ## Project Structure & Module Organization
 
-This Flutter application targets Android. `lib/main.dart` initializes the app; `lib/app.dart` defines themes. `lib/planner_controller.dart` owns route selection, asynchronous requests, saved trips, GPS, and refresh lifecycle. Keep operator adapters in `lib/pricing.dart`, screens in `lib/screens/`, and reusable UI in `lib/widgets/`.
+This Flutter application targets Android. `lib/` is layered (see `docs/architecture.md`): `main.dart` starts the app, `app.dart` builds `MaterialApp`, `core/` holds formatting helpers, `data/pricing.dart` owns catalogs and operator adapters, `state/planner_controller.dart` owns route selection, asynchronous requests, saved trips, GPS, and refresh lifecycle, `theme/` holds brand tokens and `ThemeData`, `screens/` holds full-page views, and `widgets/` holds reusable UI. Import with `package:nova_toll/...` (enforced by `always_use_package_imports`).
 
-`assets/` contains bundled maps, catalogs, and fonts. `test/` holds automated tests; `tool/` holds opt-in network probes and preview generators. `docs/` records coverage and operator investigations. Preserve `reference/nova-toll/` as the original website snapshot. Android configuration lives in `android/`; Linux and web runners support development previews.
+`assets/data/` (catalogs), `assets/images/` (map) and `assets/fonts/` ship in the APK; keep documentation media in `docs/images/`. `test/` mirrors `lib/`; `tool/` holds opt-in network probes and preview generators. `docs/` records architecture, builds, coverage and operator investigations (index: `docs/README.md`). Preserve `reference/nova-toll/` as the original website snapshot; its design system (`DESIGN.md`) is the source for `lib/theme/`. Android configuration lives in `android/`; Linux and web runners support development previews. `site/` is the Vue showcase.
 
 ## Build, Test, and Development Commands
 
@@ -12,10 +12,10 @@ Use Flutter 3.50 with Dart satisfying `pubspec.yaml` (`^3.13.5`) and an Android 
 
 - `flutter pub get`: install dependencies.
 - `flutter run -d <android-device-id>`: launch locally.
-- `dart format lib test tool`: format Dart sources.
+- `dart format lib test tool`: format Dart sources (CI fails on unformatted code).
 - `flutter analyze`: run static analysis and configured Flutter lints.
 - `flutter test`: run the default test suite.
-- `flutter test test/pricing_test.dart`: run focused pricing tests.
+- `flutter test test/data/pricing_test.dart`: run focused pricing tests.
 - `flutter build apk --release --split-per-abi`: produce three ABI-specific APKs in `build/app/outputs/flutter-apk/`.
 
 ## Coding Style & Naming Conventions
@@ -30,7 +30,7 @@ Run `flutter test tool/live_i66_probe_test.dart` explicitly for live operator ch
 
 ## Commit & Pull Request Guidelines
 
-Git history is unavailable in this checkout, so no existing commit convention can be verified. Use concise imperative subjects and keep changes focused. Pull requests should explain behavior changes, link relevant issues, report validation, and include screenshots for visible UI changes.
+Use concise imperative commit subjects (for example, `Keep map scale fixed when the trip sheet moves`) and keep changes focused. The CI workflow checks formatting, analysis and tests on every pull request; the Android APKs workflow builds signed APKs on `main` and version tags. Pull requests should explain behavior changes, link relevant issues, report validation, and include screenshots for visible UI changes.
 
 ## Security & Configuration
 

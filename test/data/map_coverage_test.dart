@@ -5,9 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nova_toll/planner_controller.dart';
-import 'package:nova_toll/pricing.dart';
-import 'package:nova_toll/route_map.dart';
+import 'package:nova_toll/data/pricing.dart';
+import 'package:nova_toll/state/planner_controller.dart';
+import 'package:nova_toll/widgets/route_map.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -45,7 +45,7 @@ void main() {
     service = PricingService(client: client);
     await service.load();
     final map = jsonDecode(
-      await rootBundle.loadString('assets/outside66_map.json'),
+      await rootBundle.loadString('assets/data/outside66_map.json'),
     ) as Json;
     locations = (map['locations'] as Map).cast<String, dynamic>();
   });
@@ -58,7 +58,7 @@ void main() {
     'all bundled Express Lanes entries and exits have matching map records',
     () async {
       final catalog = (jsonDecode(
-        await rootBundle.loadString('assets/catalog.json'),
+        await rootBundle.loadString('assets/data/catalog.json'),
       ) as Map).cast<String, dynamic>();
       for (final direction in catalog.keys) {
         final data = catalog[direction] as Json;

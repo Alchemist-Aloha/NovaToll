@@ -1,10 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nova_toll/core/formatting.dart';
+import 'package:nova_toll/state/planner_controller.dart';
+import 'package:nova_toll/theme/brand.dart';
+import 'package:nova_toll/widgets/notice_banner.dart';
 import 'package:url_launcher/url_launcher.dart';
-
-import '../brand.dart';
-import '../formatting.dart';
-import '../planner_controller.dart';
-import 'notice_banner.dart';
 
 class TripEstimate extends StatelessWidget {
   const TripEstimate({

@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:nova_toll/planner_controller.dart';
-import 'package:nova_toll/pricing.dart';
+import 'package:nova_toll/data/pricing.dart';
+import 'package:nova_toll/state/planner_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _CrossFixtureClient extends http.BaseClient {
@@ -31,7 +31,7 @@ class _CrossFixtureClient extends http.BaseClient {
     if (request.url.host == 'expresslanes.com') {
       if (failExpress) return _response('unavailable', 503, request);
       final catalog = (jsonDecode(
-        await rootBundle.loadString('assets/catalog.json'),
+        await rootBundle.loadString('assets/data/catalog.json'),
       ) as Map).cast<String, dynamic>();
       final ods = <String>{};
       for (final direction in catalog.values.whereType<Json>()) {
@@ -144,7 +144,7 @@ void main() {
       final service = PricingService(client: client);
       await service.load();
       final catalog = (jsonDecode(
-        await rootBundle.loadString('assets/catalog.json'),
+        await rootBundle.loadString('assets/data/catalog.json'),
       ) as Map).cast<String, dynamic>();
 
       for (final direction in const ['Northbound', 'Southbound']) {
@@ -184,10 +184,11 @@ void main() {
     () async {
       final service = PricingService(client: _CrossFixtureClient());
       await service.load();
-      final express =
-          jsonDecode(await rootBundle.loadString('assets/catalog.json')) as Map;
+      final express = jsonDecode(
+        await rootBundle.loadString('assets/data/catalog.json'),
+      ) as Map;
       final outside = (jsonDecode(
-        await rootBundle.loadString('assets/outside66.json'),
+        await rootBundle.loadString('assets/data/outside66.json'),
       ) as Map).cast<String, dynamic>();
       double segmentPrice(Json segment) {
         if (segment['road'] == '66') return 1;
