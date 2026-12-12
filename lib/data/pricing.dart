@@ -51,10 +51,10 @@ class PricingService {
   Future<void> load() async {
     tzdata.initializeTimeZones();
     final values = await Future.wait<String>([
-      rootBundle.loadString('assets/catalog.json'),
-      rootBundle.loadString('assets/ramps.json'),
-      rootBundle.loadString('assets/outside66.json'),
-      rootBundle.loadString('assets/outside66_map.json'),
+      rootBundle.loadString('assets/data/catalog.json'),
+      rootBundle.loadString('assets/data/ramps.json'),
+      rootBundle.loadString('assets/data/outside66.json'),
+      rootBundle.loadString('assets/data/outside66_map.json'),
     ]);
     final catalog = jsonDecode(values[0]);
     final rampData = jsonDecode(values[1]);

@@ -1,10 +1,9 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-
-import '../formatting.dart';
-import '../planner_controller.dart';
-import '../pricing.dart';
+import 'package:nova_toll/core/formatting.dart';
+import 'package:nova_toll/data/pricing.dart';
+import 'package:nova_toll/state/planner_controller.dart';
 
 class SavedTripsPage extends StatelessWidget {
   const SavedTripsPage({

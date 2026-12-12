@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nova_toll/app.dart';
-import 'package:nova_toll/pricing.dart';
+import 'package:nova_toll/data/pricing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _PreviewPricing extends PricingService {
@@ -40,7 +40,7 @@ void main() {
     await icons.load();
     for (final entry in {'DM': 'body.ttf', 'Manrope': 'display.ttf'}.entries) {
       final loader = FontLoader(entry.key)
-        ..addFont(rootBundle.load('assets/${entry.value}'));
+        ..addFont(rootBundle.load('assets/fonts/${entry.value}'));
       await loader.load();
     }
   });
@@ -138,7 +138,7 @@ void main() {
       );
       await tester.runAsync(() async {
         await precacheImage(
-          const AssetImage('assets/map.png'),
+          const AssetImage('assets/images/map.png'),
           tester.element(find.byType(Scaffold)),
         );
       });

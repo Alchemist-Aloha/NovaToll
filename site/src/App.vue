@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue'
-import manualScreen from '../../assets/manual_plan.jpg'
-import estimateScreen from '../../assets/toll_estimate.jpg'
-import savedScreen from '../../assets/saved_routes.jpg'
+import manualScreen from '../../docs/images/manual_plan.jpg'
+import estimateScreen from '../../docs/images/toll_estimate.jpg'
+import savedScreen from '../../docs/images/saved_routes.jpg'
 import appIcon from '../../android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png'
 import mitLicense from '../../LICENSE?url'
 import dmSansLicense from '../../licenses/DM-Sans-OFL.txt?url'

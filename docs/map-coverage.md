@@ -14,7 +14,7 @@ The outside-Beltway I-66 planner catalog was available for manual selection but 
 
 No additional omissions were found within these supported catalogs. This audit does not establish that the bundled snapshots include every later roadway change.
 
-Outside I-66 has 12 eastbound and 10 westbound entries. Its entry and exit variants share 12 physical interchange markers. `assets/outside66_map.json` explicitly maps all 22 entry IDs and all 17 exit labels to those markers. The locations are approximate image coordinates on the supplied schematic artwork, not surveyed positions or GPS coordinates. No GPS locations were invented.
+Outside I-66 has 12 eastbound and 10 westbound entries. Its entry and exit variants share 12 physical interchange markers. `assets/data/outside66_map.json` explicitly maps all 22 entry IDs and all 17 exit labels to those markers. The locations are approximate image coordinates on the supplied schematic artwork, not surveyed positions or GPS coordinates. No GPS locations were invented.
 
 `PricingService.load` checks that every outside entry and exit has a valid mapping. Connected-road destinations retain their original route IDs and receive the same map positions. `test/map_coverage_test.dart` verifies catalog completeness, all 172 outside entry-to-exit selections and gantry totals using mocked rates, selection among shared Beltway entries, and the rendered marker positions and search results. These fixture checks do not establish current live toll prices.
 

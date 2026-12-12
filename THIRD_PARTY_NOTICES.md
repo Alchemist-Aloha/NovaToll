@@ -7,7 +7,7 @@ operator trademarks, artwork, or pricing data.
 ## Bundled fonts
 
 The fonts remain under the SIL Open Font License 1.1. These notices cover copies
-in `assets/`, `reference/nova-toll/assets/`, and the showcase's built assets.
+in `assets/fonts/`, `reference/nova-toll/assets/`, and the showcase's built assets.
 
 - **DM Sans** (`body.ttf`): Copyright 2014 The DM Sans Project Authors
   (<https://github.com/googlefonts/dm-fonts>).
@@ -28,7 +28,7 @@ and installed license files are the authoritative notices for those packages.
 
 ## Supplied map artwork and operator materials
 
-`assets/map.png` and its reference copy were supplied by the project maintainer
+`assets/images/map.png` and its reference copy were supplied by the project maintainer
 from the Virginia Department of Transportation (VDOT) page
 [I-66 Express Lanes Inside the Beltway — About](https://www.vdot.virginia.gov/projects/major-projects/66expresslanes/about/).
 The source is also recorded in [asset provenance](assets/provenance.json).

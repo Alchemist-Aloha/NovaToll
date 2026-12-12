@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nova_toll/data/pricing.dart';
 import 'package:nova_toll/main.dart';
-import 'package:nova_toll/planner_controller.dart';
-import 'package:nova_toll/pricing.dart';
-import 'package:nova_toll/route_map.dart';
+import 'package:nova_toll/state/planner_controller.dart';
+import 'package:nova_toll/widgets/route_map.dart';
 import 'package:nova_toll/widgets/trip_estimate.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;

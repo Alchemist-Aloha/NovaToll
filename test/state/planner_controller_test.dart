@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nova_toll/planner_controller.dart';
-import 'package:nova_toll/pricing.dart';
+import 'package:nova_toll/data/pricing.dart';
+import 'package:nova_toll/state/planner_controller.dart';
 
 class _FakePricing extends PricingService {
   _FakePricing() : super();

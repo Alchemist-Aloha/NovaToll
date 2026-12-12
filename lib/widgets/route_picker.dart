@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../pricing.dart';
+import 'package:nova_toll/data/pricing.dart';
 
 Future<Json?> showRoutePicker(
   BuildContext context,
