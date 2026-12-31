@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nova_toll/data/pricing.dart';
 import 'package:nova_toll/main.dart';
@@ -7,6 +8,8 @@ import 'package:nova_toll/widgets/route_map.dart';
 import 'package:nova_toll/widgets/trip_estimate.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
+
+import 'fake_geolocator.dart';
 
 class FakePricing extends PricingService {
   @override
@@ -117,14 +120,11 @@ void main() {
     expect(find.text('Trip estimate'), findsOneWidget);
     expect(find.byKey(const ValueKey('estimate-amount')), findsOneWidget);
     expect(find.text('\$4.25'), findsWidgets);
+
+    await tester.tap(find.byTooltip('Expand trip details'));
+    await tester.pumpAndSettle();
     expect(find.text('Official toll check websites'), findsOneWidget);
     expect(find.text('I-495 / I-95 / I-395 Express Lanes'), findsOneWidget);
-
-    final expand = find.byTooltip('Expand trip details');
-    if (expand.evaluate().isNotEmpty) {
-      await tester.tap(expand);
-      await tester.pumpAndSettle();
-    }
     final sheetList = find.descendant(
       of: find.byKey(const ValueKey('trip-sheet')),
       matching: find.byType(ListView),
@@ -152,6 +152,9 @@ void main() {
     expect(find.text('Route 267 → Westpark Drive'), findsOneWidget);
     await tester.tap(find.text('Route 267 → Westpark Drive'));
     await tester.pumpAndSettle();
+    for (final letter in ['A', 'B']) {
+      expect(find.byKey(ValueKey('ramp-pin:$letter')), findsOneWidget);
+    }
     expect(find.text('Trip estimate'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('tab-2')));
     await tester.pumpAndSettle();
@@ -368,5 +371,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('system dialogs keep GPS running but backgrounding stops it', (
+    tester,
+  ) async {
+    final original = GeolocatorPlatform.instance;
+    addTearDown(() => GeolocatorPlatform.instance = original);
+    final gps = FakeGeolocator();
+    GeolocatorPlatform.instance = gps;
+    await start(tester);
+    await tester.tap(find.byTooltip('Show my location'));
+    await tester.pumpAndSettle();
+    expect(gps.listeners, 1);
+
+    final binding = tester.binding;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    expect(gps.starts, 1);
+    expect(gps.listeners, 1);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    expect(gps.listeners, 0);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(gps.listeners, 1);
+    expect(gps.starts, 2);
   });
 }

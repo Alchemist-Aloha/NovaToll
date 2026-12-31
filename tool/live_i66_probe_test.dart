@@ -41,7 +41,6 @@ void main() {
             expect(quote['price'], isA<num>());
             expect(quote['price'], greaterThanOrEqualTo(0));
             expect(quote['error'], isNull);
-            expect(quote['components'], isNotEmpty);
             expect(quote['note'], contains('historical-average'));
             results.add({'trip': trip, 'quote': quote});
             // Public route data only; no device location or cookies are used.

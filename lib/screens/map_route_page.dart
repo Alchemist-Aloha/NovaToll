@@ -30,7 +30,8 @@ class _MapRoutePageState extends State<MapRoutePage> {
   final sideScroll = ScrollController();
   ScrollController? detailsScroll;
   static const _restingExtent = .40;
-  double extent = _restingExtent;
+  // Not page state: the sheet reports a new extent on every dragged frame.
+  final extent = ValueNotifier(_restingExtent);
   bool editingMap = false;
   Json? lastTrip;
   PlannerController get c => widget.controller;
@@ -56,7 +57,8 @@ class _MapRoutePageState extends State<MapRoutePage> {
             if (sideScroll.hasClients) {
               sideScroll.jumpTo(0);
             }
-            expandTo(.72);
+            // Leaves the whole map, and so both pins, in view above the price.
+            expandTo(_restingExtent);
           }
         });
       }
@@ -66,6 +68,7 @@ class _MapRoutePageState extends State<MapRoutePage> {
   @override
   void dispose() {
     sheet.dispose();
+    extent.dispose();
     sideScroll.dispose();
     super.dispose();
   }
@@ -91,12 +94,21 @@ class _MapRoutePageState extends State<MapRoutePage> {
     expandTo(.30);
   }
 
-  Widget buildMap(double bottomPadding, {double? fitBottomPadding}) => RouteMap(
+  Widget buildMap({
+    ValueNotifier<double>? overlayExtent,
+    double fitBottomPadding = 0,
+  }) => RouteMap(
     key: const ValueKey('planning-map'),
     ramps: c.mapRecords,
     onChoose: (records) => c.selectMap(records, widget.choose),
-    entryId: c.mapEntryId,
-    exitId: c.mapExitId,
+    entry: switch (c.mapEntryId) {
+      final id? => c.service.mapEntry(id),
+      null => null,
+    },
+    exit: switch (c.mapExitId) {
+      final id? => c.service.mapExit(id),
+      null => null,
+    },
     reachableIds: c.mapBusy
         ? const <String>{}
         : c.choosingEntry
@@ -108,8 +120,11 @@ class _MapRoutePageState extends State<MapRoutePage> {
                 ),
               )
               .toSet(),
-    bottomPadding: bottomPadding,
+    overlayExtent: overlayExtent,
     fitBottomPadding: fitBottomPadding,
+    location: c.location,
+    locating: c.locating,
+    onLocate: c.toggleLocation,
   );
 
   @override
@@ -125,7 +140,7 @@ class _MapRoutePageState extends State<MapRoutePage> {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 0, 12),
-                child: buildMap(0),
+                child: buildMap(),
               ),
             ),
             SizedBox(
@@ -148,14 +163,12 @@ class _MapRoutePageState extends State<MapRoutePage> {
           // The map is fitted once above the resting sheet height; pulling
           // the sheet up covers the map rather than rescaling it.
           buildMap(
-            bounds.maxHeight * extent,
+            overlayExtent: extent,
             fitBottomPadding: bounds.maxHeight * _restingExtent,
           ),
           NotificationListener<DraggableScrollableNotification>(
             onNotification: (notification) {
-              if ((extent - notification.extent).abs() > .001) {
-                setState(() => extent = notification.extent);
-              }
+              extent.value = notification.extent;
               return false;
             },
             child: DraggableScrollableSheet(
@@ -286,16 +299,22 @@ class _MapRoutePageState extends State<MapRoutePage> {
               icon: const Icon(Icons.close),
             ),
           if (draggable)
-            IconButton(
-              tooltip: extent > .55
-                  ? 'Collapse trip details'
-                  : 'Expand trip details',
-              onPressed: () => expandTo(extent > .55 ? .18 : .72),
-              icon: Icon(
-                extent > .55
-                    ? Icons.keyboard_arrow_down
-                    : Icons.keyboard_arrow_up,
-              ),
+            ValueListenableBuilder(
+              valueListenable: extent,
+              builder: (_, value, _) {
+                final raised = value > .55;
+                return IconButton(
+                  tooltip: raised
+                      ? 'Collapse trip details'
+                      : 'Expand trip details',
+                  onPressed: () => expandTo(raised ? .18 : .72),
+                  icon: Icon(
+                    raised
+                        ? Icons.keyboard_arrow_down
+                        : Icons.keyboard_arrow_up,
+                  ),
+                );
+              },
             ),
         ],
       ),

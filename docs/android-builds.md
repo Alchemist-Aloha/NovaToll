@@ -6,6 +6,10 @@ matching `v*`, published GitHub Releases, or manually from
 runs analysis and tests, and builds signed release APKs for ARM64, ARMv7, and
 x86_64 with `flutter build apk --release --split-per-abi`.
 
+For a version tag, the workflow first reads that version's section of the
+[changelog](CHANGELOG.md) with `tool/release_notes.sh` and publishes it as the
+release notes. The run fails immediately when the section is missing.
+
 ## Download an APK
 
 For a versioned build, open the repository's **Releases** page and download the

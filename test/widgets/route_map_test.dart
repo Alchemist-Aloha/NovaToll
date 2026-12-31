@@ -1,5 +1,7 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nova_toll/core/geo_point.dart';
 import 'package:nova_toll/widgets/route_map.dart';
 
 void main() {
@@ -49,7 +51,7 @@ void main() {
           home: Scaffold(
             body: RouteMap(
               ramps: records,
-              entryId: entry,
+              entry: entry == null ? null : records.first,
               reachableIds: exits,
               onChoose: (_) {},
             ),
@@ -68,14 +70,13 @@ void main() {
     expect(dot('Unreachable exit'), findsOneWidget);
 
     await showMap(entry: 'origin', exits: {'reachable'});
-    expect(dot('Origin'), findsOneWidget);
-    expect(find.text('A'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ramp-pin:A')), findsOneWidget);
     expect(dot('Reachable exit'), findsOneWidget);
     expect(dot('Unreachable exit'), findsNothing);
     expect(dot('Other entry'), findsNothing);
 
     await showMap(entry: 'origin', exits: {});
-    expect(dot('Origin'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ramp-pin:A')), findsOneWidget);
     expect(dot('Reachable exit'), findsNothing);
     expect(dot('Unreachable exit'), findsNothing);
     expect(dot('Other entry'), findsNothing);
@@ -260,52 +261,94 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final scale = tester
-        .widget<InteractiveViewer>(find.byType(InteractiveViewer))
-        .transformationController!
-        .value
-        .getMaxScaleOnAxis();
     final marker = find.byKey(
       const ValueKey('ramp-marker:495:Jones Branch Drive/Route 123'),
     );
     final hit = find.byKey(
       const ValueKey('ramp-hit:495:Jones Branch Drive/Route 123'),
     );
-    expect(tester.getSize(marker).width * scale, closeTo(20, .01));
-    expect(tester.getSize(hit).width * scale, closeTo(56, .01));
+    expect(tester.getRect(marker).width, closeTo(20, .01));
+    expect(tester.getRect(hit).width, closeTo(56, .01));
     await tester.tapAt(tester.getCenter(marker) + const Offset(24, 0));
     await tester.pumpAndSettle();
     expect(selected, hasLength(2));
   });
 
-  testWidgets('selected entry and exit markers stay large when zooming', (
-    tester,
-  ) async {
+  testWidgets('both pins stay large and apart at every zoom', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: RouteMap(ramps: ramps, entryId: '183NO', onChoose: (_) {}),
+          // Entry and exit at the same interchange is the worst case.
+          body: RouteMap(
+            ramps: ramps,
+            entry: ramps.first,
+            exit: ramps.last,
+            onChoose: (_) {},
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    final controller = tester
-        .widget<InteractiveViewer>(find.byType(InteractiveViewer))
-        .transformationController!;
-    final marker = find.byKey(
-      const ValueKey('ramp-marker:495:Jones Branch Drive/Route 123'),
+    final a = find.byKey(const ValueKey('ramp-pin:A'));
+    final b = find.byKey(const ValueKey('ramp-pin:B'));
+    for (var zoom = 0; zoom < 2; zoom++) {
+      expect(tester.getRect(a).width, closeTo(56, .01));
+      expect(tester.getRect(b).width, closeTo(56, .01));
+      expect(
+        (tester.getCenter(a) - tester.getCenter(b)).distance,
+        greaterThanOrEqualTo(33.9),
+      );
+      await tester.tap(find.byTooltip('Zoom in'));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('choosing a trip outside a zoomed view returns to the full map', (
+    tester,
+  ) async {
+    const near = {
+      'id': 'a',
+      'label': 'N',
+      'road': '95',
+      'mapX': 900,
+      'mapY': 60,
+    };
+    const far = {
+      'id': 'b',
+      'label': 'S',
+      'road': '95',
+      'mapX': 420,
+      'mapY': 1600,
+    };
+    Future<void> show(Map<String, dynamic>? exit) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RouteMap(
+            ramps: const [near, far],
+            entry: near,
+            exit: exit,
+            onChoose: (_) {},
+          ),
+        ),
+      ),
     );
-    expect(
-      tester.getSize(marker).width * controller.value.getMaxScaleOnAxis(),
-      closeTo(34, .01),
-    );
-    await tester.tap(find.byTooltip('Zoom in'));
+    await show(null);
     await tester.pumpAndSettle();
-    expect(
-      tester.getSize(marker).width * controller.value.getMaxScaleOnAxis(),
-      closeTo(34, .01),
-    );
-    expect(find.text('A'), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byTooltip('Zoom in'));
+      await tester.pumpAndSettle();
+    }
+    await show(far);
+    await tester.pumpAndSettle();
+    final map = tester.getRect(find.byType(RouteMap));
+    for (final letter in ['A', 'B']) {
+      expect(
+        map.contains(
+          tester.getCenter(find.byKey(ValueKey('ramp-pin:$letter'))),
+        ),
+        isTrue,
+      );
+    }
   });
 
   testWidgets('pinch zoom out stops at the centered full map', (tester) async {
@@ -341,5 +384,93 @@ void main() {
     );
     expect(controller.value.storage[12], closeTo(fit.storage[12], .01));
     expect(controller.value.storage[13], closeTo(fit.storage[13], .01));
+  });
+
+  testWidgets('zooming repaints markers without rebuilding them', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RouteMap(
+            ramps: const [
+              {
+                'id': 'a',
+                'label': 'Near',
+                'road': '495',
+                'mapX': 200,
+                'mapY': 150,
+              },
+            ],
+            onChoose: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final marker = find.byKey(const ValueKey('ramp-marker:495:Near'));
+    final controller = tester
+        .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+        .transformationController!;
+    final before = tester.widget(marker);
+    controller.value = Matrix4.diagonal3Values(2, 2, 2);
+    await tester.pump();
+    expect(tester.widget(marker), same(before));
+    expect(tester.getRect(marker).width, closeTo(20, .01));
+    final semantics = tester.getSemantics(marker);
+    var toRoot = Matrix4.identity();
+    for (SemanticsNode? n = semantics; n != null; n = n.parent) {
+      if (n.transform != null) toRoot = n.transform!.multiplied(toRoot);
+    }
+    expect(
+      MatrixUtils.transformRect(toRoot, semantics.rect).width /
+          tester.view.devicePixelRatio,
+      closeTo(56, .1),
+    );
+  });
+
+  testWidgets('location dot follows the device and ignores taps', (
+    tester,
+  ) async {
+    final location = ValueNotifier<GeoPoint?>(null);
+    addTearDown(location.dispose);
+    List<Map<String, dynamic>>? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RouteMap(
+            ramps: ramps,
+            onChoose: (value) => selected = value,
+            location: location,
+            locating: true,
+            onLocate: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final dot = find.byKey(const ValueKey('my-location'));
+    expect(dot, findsNothing);
+    expect(find.text('Finding your location…'), findsOneWidget);
+
+    // At a ramp's own coordinates the dot sits on that ramp's marker.
+    location.value = (latitude: 38.9275663, longitude: -77.2125236);
+    await tester.pumpAndSettle();
+    final marker = find.byKey(
+      const ValueKey('ramp-marker:495:Jones Branch Drive/Route 123'),
+    );
+    expect(
+      (tester.getCenter(dot) - tester.getCenter(marker)).distance,
+      lessThan(1),
+    );
+    expect(find.bySemanticsLabel('Your approximate location'), findsOneWidget);
+    await tester.tapAt(tester.getCenter(dot));
+    await tester.pumpAndSettle();
+    expect(selected, hasLength(2));
+
+    location.value = (latitude: 34.05, longitude: -118.24);
+    await tester.pump();
+    expect(dot, findsNothing);
+    expect(find.text('Your location is outside this map'), findsOneWidget);
   });
 }

@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:nova_toll/data/pricing.dart';
 import 'package:nova_toll/state/planner_controller.dart';
+
+import '../fake_geolocator.dart';
 
 class _FakePricing extends PricingService {
   _FakePricing() : super();
@@ -76,10 +79,18 @@ void main() {
     final service = _FakePricing();
     final controller = PlannerController(service: service);
     controller.trip = trip();
-    controller.setVisibility(active: true, resultVisible: false);
+    controller.setVisibility(
+      active: true,
+      mapVisible: true,
+      resultVisible: false,
+    );
     controller.tick();
     expect(controller.pricingBusy, isFalse);
-    controller.setVisibility(active: true, resultVisible: true);
+    controller.setVisibility(
+      active: true,
+      mapVisible: true,
+      resultVisible: true,
+    );
     controller.tick();
     expect(controller.pricingBusy, isTrue);
     service.quoteResult.complete({'price': 4});
@@ -124,5 +135,61 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(controller.exit, isNull);
     controller.dispose();
+  });
+
+  group('map location', () {
+    late FakeGeolocator gps;
+    late PlannerController controller;
+    void show({bool active = true, bool map = true}) => controller
+        .setVisibility(active: active, mapVisible: map, resultVisible: false);
+
+    setUp(() {
+      final original = GeolocatorPlatform.instance;
+      addTearDown(() => GeolocatorPlatform.instance = original);
+      GeolocatorPlatform.instance = gps = FakeGeolocator();
+      controller = PlannerController(service: _FakePricing());
+    });
+
+    test('updates only while the map is on screen', () async {
+      await controller.toggleLocation();
+      gps.positions.add(testPosition);
+      await pumpEventQueue();
+      expect(controller.location.value, (latitude: 38.9, longitude: -77.2));
+
+      for (final hide in [() => show(active: false), () => show(map: false)]) {
+        hide();
+        expect(gps.listeners, 0);
+        expect(controller.location.value, isNull);
+        show();
+        expect(gps.listeners, 1);
+      }
+      await controller.toggleLocation();
+      expect(controller.locating, isFalse);
+      expect(gps.listeners, 0);
+      controller.dispose();
+    });
+
+    test('declined permission turns the dot off with a notice', () async {
+      gps.permission = LocationPermission.denied;
+      await controller.toggleLocation();
+      show();
+      expect(controller.locating, isFalse);
+      expect(controller.notice, contains('declined'));
+      expect(gps.listeners, 0);
+      controller.dispose();
+    });
+
+    test('a stream error turns the dot off, and dispose stops GPS', () async {
+      await controller.toggleLocation();
+      gps.positions.addError(const LocationServiceDisabledException());
+      await pumpEventQueue();
+      expect(controller.locating, isFalse);
+      expect(controller.notice, contains('unavailable'));
+
+      await controller.toggleLocation();
+      expect(gps.listeners, 1);
+      controller.dispose();
+      expect(gps.listeners, 0);
+    });
   });
 }

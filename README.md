@@ -60,6 +60,8 @@ Prefer a list? Open the manual route planner, select your highway, direction, en
 
 **Use my location** can suggest a nearby entry. Confirm the direction and ramp yourself; if you are already in the lanes, select your original entry.
 
+On the map, the button in the top-left corner shows or hides your location as a blue dot. The artwork is not to scale, so the dot is approximate.
+
 ## Refresh and save
 
 Tap **Refresh price** to request another estimate. **Refresh every 60 seconds** updates estimates while the results are visible and the app is active.
@@ -78,7 +80,7 @@ Map markers are approximate. Construction notes in the map artwork are historica
 
 No account is required. Saved trips stay on your device, with no account sync. If local storage is unavailable, new saved trips last only for the current session.
 
-Location is optional and requested for a one-time entry suggestion. Your coordinates stay on your device and are not sent to toll services.
+Location is optional. It is requested for a one-time entry suggestion, or while you show your position on the map; map updates pause when the map is off screen. Your coordinates stay on your device and are not sent to toll services.
 
 ## Development
 

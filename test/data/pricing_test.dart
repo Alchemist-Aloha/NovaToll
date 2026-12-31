@@ -113,60 +113,33 @@ void main() {
     expect(quote['source'], 'Express Lanes');
   });
 
-  test(
-    'selects newest outside-Beltway gantry rate and de-duplicates entry',
-    () async {
-      final service = PricingService(
-        client: _FixtureClient((request) {
-          expect(request.method, 'POST');
-          expect(request.headers['x-requested-with'], 'XMLHttpRequest');
-          expect(request.body, contains('data%5Bstarting_gantry_id%5D=401'));
-          expect(request.body, contains('data%5Bending_gantry_id%5D=401'));
-          return http.Response(
-            jsonEncode({
-              'success': true,
-              'data': {
-                'curl_response': jsonEncode({
-                  'rates': [
-                    {
-                      'rateEndDate': '2025-01-01T00:00:00Z',
-                      'gantry': {
-                        'gantryId': '401',
-                        'vehicleClasses': [
-                          {'rateAmountTag': '1.25'},
-                        ],
-                      },
-                    },
-                    {
-                      'rateEndDate': '2026-01-01T00:00:00Z',
-                      'gantry': {
-                        'gantryId': '401',
-                        'vehicleClasses': [
-                          {'rateAmountTag': '2.50'},
-                        ],
-                      },
-                    },
-                  ],
-                }),
-              },
-            }),
-            200,
-          );
-        }),
-      );
-      await service.load();
-      final quote = await service.quote({
-        'road': '66outside',
-        'dir': 'Eastbound',
-        'entry': '401',
-        'exit': 'o66:401:0',
-      });
-      expect(quote['price'], 2.5);
-      expect((quote['components'] as List), hasLength(1));
-      expect(quote['outside66'], true);
-      expect(quote['warning'], isA<String>());
-    },
-  );
+  test('uses the operator total for an outside-Beltway route', () async {
+    final service = PricingService(
+      client: _FixtureClient((request) {
+        expect(request.method, 'POST');
+        expect(request.headers['x-requested-with'], 'XMLHttpRequest');
+        expect(request.body, contains('data%5Bstarting_gantry_id%5D=401'));
+        expect(request.body, contains('data%5Bending_gantry_id%5D=401'));
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {'totaldue': '2.50'},
+          }),
+          200,
+        );
+      }),
+    );
+    await service.load();
+    final quote = await service.quote({
+      'road': '66outside',
+      'dir': 'Eastbound',
+      'entry': '401',
+      'exit': 'o66:401:0',
+    });
+    expect(quote['price'], 2.5);
+    expect(quote['outside66'], true);
+    expect(quote['warning'], isA<String>());
+  });
 
   test('retains direct unavailable semantics for missing, closed, and invalid rows', () async {
     for (final row in <Map<String, dynamic>>[
@@ -255,30 +228,7 @@ void main() {
           return http.Response(
             jsonEncode({
               'success': true,
-              'data': {
-                'curl_response': jsonEncode({
-                  'rates': [
-                    {
-                      'rateEndDate': '2026-01-01T00:00:00Z',
-                      'gantry': {
-                        'gantryId': '415',
-                        'vehicleClasses': [
-                          {'rateAmountTag': '2'},
-                        ],
-                      },
-                    },
-                    {
-                      'rateEndDate': '2026-01-01T00:00:00Z',
-                      'gantry': {
-                        'gantryId': '420',
-                        'vehicleClasses': [
-                          {'rateAmountTag': '4'},
-                        ],
-                      },
-                    },
-                  ],
-                }),
-              },
+              'data': {'totaldue': '6.00'},
             }),
             200,
           );
@@ -353,32 +303,20 @@ void main() {
     expect(quote['error'], 'No verified connection');
   });
 
-  test(
-    'rejects malformed outside rate timestamps with a stable error',
-    () async {
+  test('never treats a missing outside-Beltway price as a toll', () async {
+    for (final data in <dynamic>[
+      null,
+      <String, dynamic>{},
+      {'totaldue': null},
+      {'totaldue': ''},
+      {'totaldue': 0},
+      {'totaldue': '-1.00'},
+      {'totaldue': 'N/A'},
+    ]) {
       final service = PricingService(
         client: _FixtureClient(
-          (request) => http.Response(
-            jsonEncode({
-              'success': true,
-              'data': {
-                'curl_response': jsonEncode({
-                  'rates': [
-                    {
-                      'rateEndDate': 'not-a-date',
-                      'gantry': {
-                        'gantryId': '401',
-                        'vehicleClasses': [
-                          {'rateAmountTag': '1'},
-                        ],
-                      },
-                    },
-                  ],
-                }),
-              },
-            }),
-            200,
-          ),
+          (request) =>
+              http.Response(jsonEncode({'success': true, 'data': data}), 200),
         ),
       );
       await service.load();
@@ -390,7 +328,8 @@ void main() {
           'exit': 'o66:401:0',
         }),
         throwsA(isA<StateError>()),
+        reason: '$data',
       );
-    },
-  );
+    }
+  });
 }

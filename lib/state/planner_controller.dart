@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:nova_toll/core/geo_point.dart';
 import 'package:nova_toll/data/pricing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -27,6 +28,12 @@ class PlannerController extends ChangeNotifier {
   bool mapBusy = false;
   bool autoRefresh = true;
   bool active = true;
+  bool mapVisible = true;
+
+  /// Whether the user asked for the map dot. Updates run only while the map is
+  /// on screen, and positions never leave the device.
+  bool locating = false;
+  final location = ValueNotifier<GeoPoint?>(null);
   bool resultVisible = false;
   bool choosingEntry = true;
   String road = '495';
@@ -46,6 +53,8 @@ class PlannerController extends ChangeNotifier {
   Json? quote;
 
   Timer? _timer;
+  StreamSubscription<Position>? _positions;
+  bool _locationAllowed = false;
   SharedPreferences? _preferences;
   int _manualGeneration = 0;
   int _priceGeneration = 0;
@@ -55,7 +64,21 @@ class PlannerController extends ChangeNotifier {
   bool get tripSaved =>
       trip != null && saved.any((item) => _tripKey(item) == _tripKey(trip!));
 
+  List<Json> _mapRecords = const [];
+  (List<Json>, List<Json>)? _mapRecordsSource;
+
+  /// Rebuilt only when its inputs are replaced, so the map can skip unchanged
+  /// ramps by identity.
   List<Json> get mapRecords {
+    final source = (service.ramps, mapRoutes);
+    if (_mapRecordsSource != source) {
+      _mapRecordsSource = source;
+      _mapRecords = _buildMapRecords();
+    }
+    return _mapRecords;
+  }
+
+  List<Json> _buildMapRecords() {
     final records = <Json>[...service.ramps];
     for (final route in mapRoutes) {
       final destinations = route['exits'];
@@ -353,29 +376,82 @@ class PlannerController extends ChangeNotifier {
     }
   }
 
+  Future<void> _requireLocation() async {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      throw Exception('Turn on device location, then try again.');
+    }
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.deniedForever) {
+      throw Exception(
+        'Location permission is off. Enable it in Android app settings.',
+      );
+    }
+    if (permission == LocationPermission.denied) {
+      throw Exception(
+        'Location permission was declined. You can choose your route manually.',
+      );
+    }
+  }
+
+  Future<void> toggleLocation() async {
+    if (locating) {
+      _stopLocating();
+      return;
+    }
+    _update(() {
+      locating = true;
+      notice = '';
+    });
+    try {
+      await _requireLocation();
+      _locationAllowed = true;
+      _syncLocation();
+    } catch (e) {
+      _stopLocating(_cleanError(e));
+    }
+  }
+
+  void _stopLocating([String message = '']) {
+    if (_disposed || !locating) return;
+    _update(() {
+      locating = false;
+      _locationAllowed = false;
+      if (message.isNotEmpty) notice = message;
+    });
+    _syncLocation();
+  }
+
+  void _syncLocation() {
+    if (locating && _locationAllowed && active && mapVisible && !_disposed) {
+      _positions ??=
+          Geolocator.getPositionStream(
+            // About one artwork pixel; smaller moves would not be visible.
+            locationSettings: const LocationSettings(distanceFilter: 50),
+          ).listen(
+            (p) =>
+                location.value = (latitude: p.latitude, longitude: p.longitude),
+            onError: (Object _) => _stopLocating(
+              'Your location is unavailable. Check your device location settings, then try again.',
+            ),
+          );
+    } else if (_positions != null) {
+      unawaited(_positions!.cancel());
+      _positions = null;
+      // A position from before the pause could be badly out of date.
+      location.value = null;
+    }
+  }
+
   Future<void> useGps(ChooseRoute choose) async {
     _update(() {
       gpsBusy = true;
       gpsStatus = 'Finding a nearby entry…';
     });
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        throw Exception('Turn on device location, then try again.');
-      }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.deniedForever) {
-        throw Exception(
-          'Location permission is off. Enable it in Android app settings.',
-        );
-      }
-      if (permission == LocationPermission.denied) {
-        throw Exception(
-          'Location permission was declined. You can choose your route manually.',
-        );
-      }
+      await _requireLocation();
       final location = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
@@ -501,9 +577,15 @@ class PlannerController extends ChangeNotifier {
   }
 
   void setAutoRefresh(bool value) => _update(() => autoRefresh = value);
-  void setVisibility({required bool active, required bool resultVisible}) {
+  void setVisibility({
+    required bool active,
+    required bool mapVisible,
+    required bool resultVisible,
+  }) {
     this.active = active;
+    this.mapVisible = mapVisible;
     this.resultVisible = resultVisible;
+    _syncLocation();
   }
 
   void dismissNotice() => _setNotice('');
@@ -641,6 +723,8 @@ class PlannerController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _syncLocation();
+    location.dispose();
     service.dispose();
     super.dispose();
   }

@@ -1,5 +1,17 @@
 # I-66 outside-Beltway pricing investigation — October 15, 2026
 
+> **Update, December 31, 2026.** The operator changed its response. The endpoint
+> below still works with the same request, but now returns only
+> `{"success":true,"data":{"totaldue":"43.15"}}`: the trip total as a string, or
+> `null` when it has no price. The rate list, per-gantry amounts and
+> `rateEndDate` described below are gone. All 64 distinct catalog requests
+> returned a total, and totals matched the sum of their gantries.
+>
+> The operator's planner page (script 1.4.14) now posts to
+> `/wp-admin/admin-ajax.php`, whose firewall answers non-browser clients with
+> HTTP 403. The app does not use it or try to bypass it. If the older endpoint is
+> retired, outside-Beltway prices will show as unavailable.
+
 The native app successfully retrieves operator planner estimates. The previous HTTP 403 was caused by the missing AJAX request header, not a missing pricing endpoint.
 
 ## Public website contract

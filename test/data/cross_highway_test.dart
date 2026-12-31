@@ -100,20 +100,7 @@ class _CrossFixtureClient extends http.BaseClient {
         jsonEncode({
           'success': true,
           'data': {
-            'curl_response': jsonEncode({
-              'rates': [
-                for (final id in ids.isEmpty ? {'400'} : ids)
-                  {
-                    'rateEndDate': '2099-01-01T00:00:00Z',
-                    'gantry': {
-                      'gantryId': id,
-                      'vehicleClasses': [
-                        {'rateAmountTag': '1.00'},
-                      ],
-                    },
-                  },
-              ],
-            }),
+            'totaldue': (ids.isEmpty ? 1 : ids.length).toStringAsFixed(2),
           },
         }),
         200,
@@ -223,6 +210,15 @@ void main() {
               direction,
               '${entry['id']}',
             );
+            // Saved trips keep only IDs, so each must resolve to a map pin.
+            expect(service.mapEntry('${entry['id']}'), isNotNull);
+            for (final exit in exits) {
+              final pin = service.mapExit('${exit['id']}');
+              expect(pin, isNotNull, reason: '$road $direction $exit');
+              if (exit['mapKey'] != null) {
+                expect(pin!['mapKey'], exit['mapKey'], reason: '$exit');
+              }
+            }
             for (final exit in exits.where((e) => '${e['id']}'.contains(':'))) {
               final trip = <String, dynamic>{
                 'road': road,

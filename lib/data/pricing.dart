@@ -107,6 +107,26 @@ class PricingService {
         .toList();
   }
 
+  /// Bundled map record for an entry ID, or null if it is not on the map.
+  Json? mapEntry(String id) =>
+      ramps.where((r) => r['ramp'] == 'entry' && r['id'] == id).firstOrNull;
+
+  /// Bundled map record for any exit ID a trip can hold, including connected
+  /// ones, so a saved trip needs no operator request to appear on the map.
+  Json? mapExit(String exit) {
+    final id = exit.split('|').last;
+    if (id.startsWith('66w:') || id.startsWith('66g:')) {
+      return {
+        'road': '66outside',
+        ..._outsideMapForConnectedLabel(id.substring(4)),
+      };
+    }
+    final ramp = id.startsWith('66e:') ? id.substring(4) : id;
+    return ramps
+        .where((r) => r['ramp'] == 'exit' && r['id'] == ramp)
+        .firstOrNull;
+  }
+
   Future<List<Json>> exits(String road, String dir, String entry) async {
     final direct = await _nativeExits(road, dir, entry);
     final result = <Json>[...direct];
@@ -757,76 +777,17 @@ class PricingService {
       'Ride66Express returned an unreadable response.',
     );
     final data = payload['data'];
-    dynamic result = data is Map<Object?, Object?>
-        ? data['curl_response']
-        : null;
-    if (result is String) {
-      result = _decodeObject(
-        result,
-        'Ride66Express returned unreadable pricing data.',
-      );
+    // The operator adds up the gantries itself and sends null when it has no
+    // price, so accept only its exact amount format.
+    final amount = data is Map<Object?, Object?> ? data['totaldue'] : null;
+    if (amount is! String || !RegExp(r'^\d+\.\d{2}$').hasMatch(amount)) {
+      throw StateError('Ride66Express returned no price for this route.');
     }
-    final rates = result is Map<Object?, Object?> ? result['rates'] : null;
-    if (rates is! List<dynamic>) {
-      throw StateError('The operator returned no rate list.');
-    }
-    final components = <Json>[];
-    for (final id in {
-      ...[route['entry'].toString(), ...ends],
-    }) {
-      final rows = rates
-          .whereType<Map<Object?, Object?>>()
-          .where(
-            (r) =>
-                '${(r['gantry'] as Map<Object?, Object?>?)?['gantryId']}' == id,
-          )
-          .toList();
-      if (rows.isEmpty) {
-        throw StateError('Rate missing for required I-66 gantry $id.');
-      }
-      try {
-        for (final row in rows) {
-          DateTime.parse('${row['rateEndDate']}');
-        }
-        rows.sort(
-          (a, b) =>
-              DateTime.parse('${b['rateEndDate']}')
-                  .compareTo(DateTime.parse('${a['rateEndDate']}')),
-        );
-      } on FormatException {
-        throw StateError(
-          'The operator returned an invalid rate timestamp for gantry $id.',
-        );
-      }
-      final row = rows.first;
-      final raw =
-          ((row['gantry'] as Map<Object?, Object?>?)?['vehicleClasses']
-                  as List<dynamic>?)
-              ?.firstOrNull;
-      final amount = raw is Map<Object?, Object?> ? raw['rateAmountTag'] : null;
-      if (!_validAmount(amount)) {
-        throw StateError(
-          'The operator returned an invalid toll for gantry $id.',
-        );
-      }
-      components.add({
-        'gantry': id,
-        'price': double.parse('$amount'),
-        'rateEndDate': row['rateEndDate'],
-      });
-    }
-    final total = _round(
-      components.fold<double>(0, (s, c) => s + (c['price'] as double)),
-    );
+    final total = double.parse(amount);
     return _finish({
       'id': trip['exit'],
       'price': total,
       'outside66': true,
-      'outside66RateEnds': components
-          .map((c) => c['rateEndDate'])
-          .toSet()
-          .toList(),
-      'components': components,
       'note': _outside66Note,
       'dataSource': 'Ride66Express planner via visitor browser',
       'legs': [
