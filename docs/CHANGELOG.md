@@ -6,6 +6,8 @@ app. Add new entries under **Unreleased**.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-31
+
 ### Added
 
 - Show your location on the map as a blue dot, using the button in the top-left
@@ -86,7 +88,8 @@ app. Add new entries under **Unreleased**.
   suggestion.
 - Save trips on the device and refresh estimates automatically.
 
-[Unreleased]: https://github.com/Alchemist-Aloha/NovaToll/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Alchemist-Aloha/NovaToll/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Alchemist-Aloha/NovaToll/compare/v0.4.0...v1.0.0
 [0.4.0]: https://github.com/Alchemist-Aloha/NovaToll/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Alchemist-Aloha/NovaToll/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Alchemist-Aloha/NovaToll/compare/v0.1.0...v0.2.0

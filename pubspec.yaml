@@ -3,7 +3,7 @@ description: "Northern Virginia express-lane trip planner for Android."
 publish_to: 'none'
 
 # versionName+versionCode on Android. Bump both for every release.
-version: 0.4.0+3
+version: 1.0.0+4
 
 environment:
   sdk: ^3.13.5
