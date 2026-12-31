@@ -210,6 +210,15 @@ void main() {
               direction,
               '${entry['id']}',
             );
+            // Saved trips keep only IDs, so each must resolve to a map pin.
+            expect(service.mapEntry('${entry['id']}'), isNotNull);
+            for (final exit in exits) {
+              final pin = service.mapExit('${exit['id']}');
+              expect(pin, isNotNull, reason: '$road $direction $exit');
+              if (exit['mapKey'] != null) {
+                expect(pin!['mapKey'], exit['mapKey'], reason: '$exit');
+              }
+            }
             for (final exit in exits.where((e) => '${e['id']}'.contains(':'))) {
               final trip = <String, dynamic>{
                 'road': road,

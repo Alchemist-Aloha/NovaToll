@@ -120,14 +120,11 @@ void main() {
     expect(find.text('Trip estimate'), findsOneWidget);
     expect(find.byKey(const ValueKey('estimate-amount')), findsOneWidget);
     expect(find.text('\$4.25'), findsWidgets);
+
+    await tester.tap(find.byTooltip('Expand trip details'));
+    await tester.pumpAndSettle();
     expect(find.text('Official toll check websites'), findsOneWidget);
     expect(find.text('I-495 / I-95 / I-395 Express Lanes'), findsOneWidget);
-
-    final expand = find.byTooltip('Expand trip details');
-    if (expand.evaluate().isNotEmpty) {
-      await tester.tap(expand);
-      await tester.pumpAndSettle();
-    }
     final sheetList = find.descendant(
       of: find.byKey(const ValueKey('trip-sheet')),
       matching: find.byType(ListView),
@@ -155,6 +152,9 @@ void main() {
     expect(find.text('Route 267 → Westpark Drive'), findsOneWidget);
     await tester.tap(find.text('Route 267 → Westpark Drive'));
     await tester.pumpAndSettle();
+    for (final letter in ['A', 'B']) {
+      expect(find.byKey(ValueKey('ramp-pin:$letter')), findsOneWidget);
+    }
     expect(find.text('Trip estimate'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('tab-2')));
     await tester.pumpAndSettle();

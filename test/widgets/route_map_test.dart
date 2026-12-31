@@ -51,7 +51,7 @@ void main() {
           home: Scaffold(
             body: RouteMap(
               ramps: records,
-              entryId: entry,
+              entry: entry == null ? null : records.first,
               reachableIds: exits,
               onChoose: (_) {},
             ),
@@ -70,14 +70,13 @@ void main() {
     expect(dot('Unreachable exit'), findsOneWidget);
 
     await showMap(entry: 'origin', exits: {'reachable'});
-    expect(dot('Origin'), findsOneWidget);
-    expect(find.text('A'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ramp-pin:A')), findsOneWidget);
     expect(dot('Reachable exit'), findsOneWidget);
     expect(dot('Unreachable exit'), findsNothing);
     expect(dot('Other entry'), findsNothing);
 
     await showMap(entry: 'origin', exits: {});
-    expect(dot('Origin'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ramp-pin:A')), findsOneWidget);
     expect(dot('Reachable exit'), findsNothing);
     expect(dot('Unreachable exit'), findsNothing);
     expect(dot('Other entry'), findsNothing);
@@ -275,25 +274,81 @@ void main() {
     expect(selected, hasLength(2));
   });
 
-  testWidgets('selected entry and exit markers stay large when zooming', (
-    tester,
-  ) async {
+  testWidgets('both pins stay large and apart at every zoom', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: RouteMap(ramps: ramps, entryId: '183NO', onChoose: (_) {}),
+          // Entry and exit at the same interchange is the worst case.
+          body: RouteMap(
+            ramps: ramps,
+            entry: ramps.first,
+            exit: ramps.last,
+            onChoose: (_) {},
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    final marker = find.byKey(
-      const ValueKey('ramp-marker:495:Jones Branch Drive/Route 123'),
+    final a = find.byKey(const ValueKey('ramp-pin:A'));
+    final b = find.byKey(const ValueKey('ramp-pin:B'));
+    for (var zoom = 0; zoom < 2; zoom++) {
+      expect(tester.getRect(a).width, closeTo(56, .01));
+      expect(tester.getRect(b).width, closeTo(56, .01));
+      expect(
+        (tester.getCenter(a) - tester.getCenter(b)).distance,
+        greaterThanOrEqualTo(33.9),
+      );
+      await tester.tap(find.byTooltip('Zoom in'));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('choosing a trip outside a zoomed view returns to the full map', (
+    tester,
+  ) async {
+    const near = {
+      'id': 'a',
+      'label': 'N',
+      'road': '95',
+      'mapX': 900,
+      'mapY': 60,
+    };
+    const far = {
+      'id': 'b',
+      'label': 'S',
+      'road': '95',
+      'mapX': 420,
+      'mapY': 1600,
+    };
+    Future<void> show(Map<String, dynamic>? exit) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RouteMap(
+            ramps: const [near, far],
+            entry: near,
+            exit: exit,
+            onChoose: (_) {},
+          ),
+        ),
+      ),
     );
-    expect(tester.getRect(marker).width, closeTo(34, .01));
-    await tester.tap(find.byTooltip('Zoom in'));
+    await show(null);
     await tester.pumpAndSettle();
-    expect(tester.getRect(marker).width, closeTo(34, .01));
-    expect(find.text('A'), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byTooltip('Zoom in'));
+      await tester.pumpAndSettle();
+    }
+    await show(far);
+    await tester.pumpAndSettle();
+    final map = tester.getRect(find.byType(RouteMap));
+    for (final letter in ['A', 'B']) {
+      expect(
+        map.contains(
+          tester.getCenter(find.byKey(ValueKey('ramp-pin:$letter'))),
+        ),
+        isTrue,
+      );
+    }
   });
 
   testWidgets('pinch zoom out stops at the centered full map', (tester) async {

@@ -107,6 +107,26 @@ class PricingService {
         .toList();
   }
 
+  /// Bundled map record for an entry ID, or null if it is not on the map.
+  Json? mapEntry(String id) =>
+      ramps.where((r) => r['ramp'] == 'entry' && r['id'] == id).firstOrNull;
+
+  /// Bundled map record for any exit ID a trip can hold, including connected
+  /// ones, so a saved trip needs no operator request to appear on the map.
+  Json? mapExit(String exit) {
+    final id = exit.split('|').last;
+    if (id.startsWith('66w:') || id.startsWith('66g:')) {
+      return {
+        'road': '66outside',
+        ..._outsideMapForConnectedLabel(id.substring(4)),
+      };
+    }
+    final ramp = id.startsWith('66e:') ? id.substring(4) : id;
+    return ramps
+        .where((r) => r['ramp'] == 'exit' && r['id'] == ramp)
+        .firstOrNull;
+  }
+
   Future<List<Json>> exits(String road, String dir, String entry) async {
     final direct = await _nativeExits(road, dir, entry);
     final result = <Json>[...direct];

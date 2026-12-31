@@ -57,7 +57,8 @@ class _MapRoutePageState extends State<MapRoutePage> {
             if (sideScroll.hasClients) {
               sideScroll.jumpTo(0);
             }
-            expandTo(.72);
+            // Leaves the whole map, and so both pins, in view above the price.
+            expandTo(_restingExtent);
           }
         });
       }
@@ -100,8 +101,14 @@ class _MapRoutePageState extends State<MapRoutePage> {
     key: const ValueKey('planning-map'),
     ramps: c.mapRecords,
     onChoose: (records) => c.selectMap(records, widget.choose),
-    entryId: c.mapEntryId,
-    exitId: c.mapExitId,
+    entry: switch (c.mapEntryId) {
+      final id? => c.service.mapEntry(id),
+      null => null,
+    },
+    exit: switch (c.mapExitId) {
+      final id? => c.service.mapExit(id),
+      null => null,
+    },
     reachableIds: c.mapBusy
         ? const <String>{}
         : c.choosingEntry

@@ -16,8 +16,8 @@ class RouteMap extends StatefulWidget {
     super.key,
     required this.ramps,
     required this.onChoose,
-    this.entryId,
-    this.exitId,
+    this.entry,
+    this.exit,
     this.reachableIds,
     this.overlayExtent,
     this.fitBottomPadding = 0,
@@ -28,8 +28,10 @@ class RouteMap extends StatefulWidget {
 
   final List<Map<String, dynamic>> ramps;
   final void Function(List<Map<String, dynamic>>) onChoose;
-  final String? entryId;
-  final String? exitId;
+
+  /// Map records of the selected ends, pinned as A and B above all dots.
+  final Map<String, dynamic>? entry;
+  final Map<String, dynamic>? exit;
   final Set<String>? reachableIds;
 
   /// Fraction of the map height covered by an overlay such as the trip sheet.
@@ -64,9 +66,13 @@ class _Point {
 /// Paints each child centered on its map position at a constant screen size.
 /// Zooming therefore only repaints; no marker is rebuilt or laid out.
 class _MarkerDelegate extends FlowDelegate {
-  _MarkerDelegate(this.transform, this.positions) : super(repaint: transform);
+  _MarkerDelegate(this.transform, this.positions, {this.pairGap = 0})
+    : super(repaint: transform);
   final TransformationController transform;
   final List<Offset> positions;
+
+  /// Minimum screen distance between a pair, so neither pin hides the other.
+  final double pairGap;
 
   @override
   BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
@@ -75,6 +81,21 @@ class _MarkerDelegate extends FlowDelegate {
   @override
   void paintChildren(FlowPaintingContext context) {
     final scale = 1 / transform.value.getMaxScaleOnAxis();
+    var positions = this.positions;
+    if (pairGap > 0 && positions.length == 2) {
+      final [a, b] = positions;
+      final distance = (b - a).distance;
+      final missing = pairGap * scale - distance;
+      if (missing > 0) {
+        final direction = distance == 0
+            ? const Offset(1, 0)
+            : (b - a) / distance;
+        positions = [
+          a - direction * (missing / 2),
+          b + direction * (missing / 2),
+        ];
+      }
+    }
     for (var i = 0; i < context.childCount; i++) {
       final size = context.getChildSize(i)!;
       context.paintChild(
@@ -92,6 +113,7 @@ class _MarkerDelegate extends FlowDelegate {
   @override
   bool shouldRepaint(_MarkerDelegate oldDelegate) =>
       transform != oldDelegate.transform ||
+      pairGap != oldDelegate.pairGap ||
       !listEquals(positions, oldDelegate.positions);
 }
 
@@ -141,6 +163,27 @@ class _RouteMapState extends State<RouteMap> {
   void didUpdateWidget(RouteMap oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.ramps, widget.ramps)) _indexRamps();
+    final exit = widget.exit;
+    if (exit != null &&
+        (oldWidget.exit == null ||
+            _pointKey(oldWidget.exit!) != _pointKey(exit))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showPins());
+    }
+  }
+
+  /// Returns to the full map when a newly chosen trip is outside the view.
+  void _showPins() {
+    if (!mounted || _viewport.isEmpty) return;
+    final view =
+        Offset.zero & Size(_viewport.width, _usableHeight + _mapInset * 2);
+    final hidden = [widget.entry, widget.exit].nonNulls
+        .map(_pinPosition)
+        .nonNulls
+        .any(
+          (p) =>
+              !view.contains(MatrixUtils.transformPoint(_controller.value, p)),
+        );
+    if (hidden) _fit();
   }
 
   void _indexRamps() {
@@ -395,17 +438,27 @@ class _RouteMapState extends State<RouteMap> {
         : null;
   }
 
+  String _pointKey(Map<String, dynamic> ramp) =>
+      ramp['mapKey'] as String? ??
+      '${ramp['road'] ?? ramp['group'] ?? ''}:${_normalize('${ramp['mapLabel'] ?? ramp['label'] ?? ramp['name'] ?? ramp['id'] ?? ''}')}';
+
+  /// The dot for [ramp] when there is one, so that pin and dot coincide.
+  Offset? _pinPosition(Map<String, dynamic> ramp) {
+    final key = _pointKey(ramp);
+    for (final point in _points) {
+      if (point.key == key) return Offset(point.x, point.y);
+    }
+    return switch (_position(ramp)) {
+      [final x, final y] => Offset(x, y),
+      _ => null,
+    };
+  }
+
   List<_Point> _groupPoints() {
     final groups = <String, List<Map<String, dynamic>>>{};
     for (final ramp in widget.ramps) {
-      final label = _normalize(
-        '${ramp['mapLabel'] ?? ramp['label'] ?? ramp['name'] ?? ramp['id'] ?? ''}',
-      );
-      final road = '${ramp['road'] ?? ramp['group'] ?? ''}';
-      final pos = _position(ramp);
-      if (pos == null) continue;
-      final key = ramp['mapKey'] as String? ?? '$road:$label';
-      groups.putIfAbsent(key, () => []).add(ramp);
+      if (_position(ramp) == null) continue;
+      groups.putIfAbsent(_pointKey(ramp), () => []).add(ramp);
     }
     return groups.entries.map((entry) {
       final first = entry.value.first;
@@ -431,9 +484,6 @@ class _RouteMapState extends State<RouteMap> {
           (r) => r['ramp'] == 'exit' && ids.contains('${r['id']}'),
         );
   }
-
-  bool _selected(_Point point, String? id) =>
-      id != null && point.records.any((r) => '${r['id']}' == id);
 
   void _fit() {
     if (_viewport.isEmpty) {
@@ -563,7 +613,7 @@ class _RouteMapState extends State<RouteMap> {
   Widget build(BuildContext context) {
     final points = [
       for (final point in _points)
-        if (_reachable(point) || _selected(point, widget.entryId)) point,
+        if (_reachable(point)) point,
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -619,6 +669,7 @@ class _RouteMapState extends State<RouteMap> {
                               ),
                               if (widget.location case final location?)
                                 _locationLayer(location),
+                              _pinLayer(),
                             ],
                           ),
                         ),
@@ -761,6 +812,76 @@ class _RouteMapState extends State<RouteMap> {
     ),
   );
 
+  Widget _pinLayer() {
+    final pins = [
+      if (widget.entry case final entry?)
+        if (_pinPosition(entry) case final position?)
+          (position, _pin(entry, 'A', 'selected entry', Brand.ink)),
+      if (widget.exit case final exit?)
+        if (_pinPosition(exit) case final position?)
+          (position, _pin(exit, 'B', 'selected exit', Brand.coral)),
+    ];
+    // Taps go to the dots underneath, so neighbouring ramps stay reachable.
+    return IgnorePointer(
+      child: Flow.unwrapped(
+        clipBehavior: Clip.none,
+        delegate: _MarkerDelegate(_controller, [
+          for (final (position, _) in pins) position,
+        ], pairGap: 34),
+        children: [for (final (_, pin) in pins) pin],
+      ),
+    );
+  }
+
+  Widget _pin(
+    Map<String, dynamic> ramp,
+    String letter,
+    String role,
+    Color color,
+  ) => Semantics(
+    label:
+        '${_normalize('${ramp['mapLabel'] ?? ramp['label'] ?? ''}')}, ${_road(ramp['road'])}, $role',
+    excludeSemantics: true,
+    // Fixed brand colors: the artwork is light in both themes.
+    child: Container(
+      key: ValueKey('ramp-pin:$letter'),
+      width: 56,
+      height: 56,
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: color.withValues(alpha: .28),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: color,
+          border: Border.all(color: Brand.white, width: 3),
+          boxShadow: [
+            BoxShadow(
+              color: Brand.ink.withValues(alpha: .35),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Center(
+          child: Text(
+            letter,
+            textScaler: TextScaler.noScaling,
+            style: const TextStyle(
+              color: Brand.white,
+              fontFamily: 'Manrope',
+              fontWeight: FontWeight.w700,
+              fontSize: 18,
+              height: 1,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
   // Local Elevation Rule: map controls are one of two places with shadows.
   Widget _mapButton(
     IconData icon,
@@ -799,90 +920,38 @@ class _RouteMapState extends State<RouteMap> {
     );
   }
 
-  Widget _marker(_Point point) {
-    final origin = _selected(point, widget.entryId);
-    final exit = _selected(point, widget.exitId);
-    final reachable = _reachable(point);
-    return Semantics(
-      button: true,
-      label:
-          '${point.name}, ${_road(point.road)}${origin
-              ? ', selected entry'
-              : exit
-              ? ', selected exit'
-              : ''}',
-      onTap: reachable ? () => _choose(point) : null,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapUp: reachable
-            ? (details) {
-                final box = context.findRenderObject()! as RenderBox;
-                _choose(
-                  point,
-                  viewportPosition: box.globalToLocal(details.globalPosition),
-                );
-              }
-            : null,
-        child: SizedBox(
-          key: ValueKey('ramp-hit:${point.key}'),
-          width: _tapDiameter,
-          height: _tapDiameter,
-          child: Center(
-            child: Container(
-              key: ValueKey('ramp-marker:${point.key}'),
-              width: (origin || exit ? 34 : 20),
-              height: (origin || exit ? 34 : 20),
-              // Fixed brand colors: the artwork is light in both themes.
-              // Usable dots are off-white with navy outlines, unavailable
-              // dots gray, entry A navy and exit B coral.
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: exit
-                    ? Brand.coral
-                    : origin
-                    ? Brand.ink
-                    : reachable
-                    ? Brand.white
-                    : Brand.line,
-                border: Border.all(
-                  color: origin || exit
-                      ? Brand.white
-                      : reachable
-                      ? Brand.ink
-                      : Brand.unavailable,
-                  width: (origin || exit ? 3 : 2.5),
-                ),
-                boxShadow: origin || exit
-                    ? [
-                        BoxShadow(
-                          color: Brand.ink.withValues(alpha: .35),
-                          blurRadius: 6,
-                          offset: Offset(0, 2),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: (origin || exit)
-                  ? Padding(
-                      padding: EdgeInsets.all(6),
-                      child: FittedBox(
-                        child: Text(
-                          origin ? 'A' : 'B',
-                          style: const TextStyle(
-                            color: Brand.white,
-                            fontFamily: 'Manrope',
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    )
-                  : null,
+  Widget _marker(_Point point) => Semantics(
+    button: true,
+    label: '${point.name}, ${_road(point.road)}',
+    onTap: () => _choose(point),
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapUp: (details) {
+        final box = context.findRenderObject()! as RenderBox;
+        _choose(
+          point,
+          viewportPosition: box.globalToLocal(details.globalPosition),
+        );
+      },
+      child: SizedBox.square(
+        key: ValueKey('ramp-hit:${point.key}'),
+        dimension: _tapDiameter,
+        child: Center(
+          child: Container(
+            key: ValueKey('ramp-marker:${point.key}'),
+            width: 20,
+            height: 20,
+            // Fixed brand colors: the artwork is light in both themes.
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Brand.white,
+              border: Border.all(color: Brand.ink, width: 2.5),
             ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _RampSearchDialog extends StatefulWidget {
