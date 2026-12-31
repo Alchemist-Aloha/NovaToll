@@ -32,6 +32,16 @@ Run `flutter test tool/live_i66_probe_test.dart` explicitly for live operator ch
 
 Use concise imperative commit subjects (for example, `Keep map scale fixed when the trip sheet moves`) and keep changes focused. The CI workflow checks formatting, analysis and tests on every pull request; the Android APKs workflow builds signed APKs on `main` and version tags. Pull requests should explain behavior changes, link relevant issues, report validation, and include screenshots for visible UI changes.
 
+## Changelog & Releases
+
+`docs/CHANGELOG.md` is the record of all changes and the source of release notes. Every change must update it:
+
+- Add an entry under `## [Unreleased]` in the same commit as the change, including fixes, dependency updates, CI, and website work. A change is not finished without one.
+- Group entries under `Added`, `Changed`, `Fixed`, `Removed`, or `Internal`. Describe what users notice in plain language; put work they cannot see under `Internal`.
+- Amend an existing unreleased entry instead of adding a second one for the same feature. Do not rewrite released sections except to correct mistakes.
+
+To release, bump `version` in `pubspec.yaml`, rename `Unreleased` to `## [X.Y.Z] - YYYY-MM-DD`, add a new empty `## [Unreleased]` above it, and update the comparison links at the bottom. Check the text with `tool/release_notes.sh vX.Y.Z`, then push the `vX.Y.Z` tag. CI publishes that section as the release notes and fails if it is missing. Do not write or generate release notes separately; if a release is created on GitHub by hand, paste the output of that script.
+
 ## Security & Configuration
 
 Never treat missing toll components as free travel or transmit GPS coordinates to toll services. Release APKs use the private keystore at `/home/likun/flutter_keys/novatoll.jks`, configured through the ignored `android/key.properties` file with alias `upload`. Keep that file, its passwords, and the keystore out of version control; back them up securely. Release builds must use this private signing configuration.

@@ -3,6 +3,7 @@
 | Document | What it covers |
 | --- | --- |
 | [Architecture](architecture.md) | Source layout, layers, data flow and assets |
+| [Changelog](CHANGELOG.md) | All changes by version; source of release notes |
 | [Android builds](android-builds.md) | CI workflows, signed APKs and releases |
 | [Showcase site](showcase.md) | The Vue showcase in `site/` and its Pages deployment |
 | [Map coverage](map-coverage.md) | Ramp inventory audit for the supplied map |
