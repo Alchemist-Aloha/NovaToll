@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nova_toll/data/pricing.dart';
 import 'package:nova_toll/main.dart';
@@ -7,6 +8,8 @@ import 'package:nova_toll/widgets/route_map.dart';
 import 'package:nova_toll/widgets/trip_estimate.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
+
+import 'fake_geolocator.dart';
 
 class FakePricing extends PricingService {
   @override
@@ -368,5 +371,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('system dialogs keep GPS running but backgrounding stops it', (
+    tester,
+  ) async {
+    final original = GeolocatorPlatform.instance;
+    addTearDown(() => GeolocatorPlatform.instance = original);
+    final gps = FakeGeolocator();
+    GeolocatorPlatform.instance = gps;
+    await start(tester);
+    await tester.tap(find.byTooltip('Show my location'));
+    await tester.pumpAndSettle();
+    expect(gps.listeners, 1);
+
+    final binding = tester.binding;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    expect(gps.starts, 1);
+    expect(gps.listeners, 1);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    expect(gps.listeners, 0);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(gps.listeners, 1);
+    expect(gps.starts, 2);
   });
 }

@@ -44,6 +44,7 @@ class _PlannerPageState extends State<PlannerPage> with WidgetsBindingObserver {
 
   void _visibility() => controller.setVisibility(
     active: active,
+    mapVisible: destination == 0,
     resultVisible: destination == 0 && controller.trip != null,
   );
   void navigate(int next) {
@@ -53,7 +54,11 @@ class _PlannerPageState extends State<PlannerPage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    active = state == AppLifecycleState.resumed;
+    // A system dialog only makes the app inactive. Pausing GPS for it would
+    // reopen Android's location dialog every time the user dismisses it.
+    active =
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
     _visibility();
   }
 

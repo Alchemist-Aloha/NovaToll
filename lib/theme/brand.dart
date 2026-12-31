@@ -18,6 +18,9 @@ abstract final class Brand {
   static const tabsSurface = Color(0xffe6e5df);
   static const notice = Color(0xfff6e8d5);
   static const noticeInk = Color(0xff6a4717);
+
+  /// Conventional blue, distinct from every ramp and road color on the map.
+  static const location = Color(0xff1a66d9);
   static const unavailable = Color(0xff9aa3ab);
 
   static const controlRadius = 10.0;

@@ -5,9 +5,10 @@ is grouped by layer; imports always use `package:nova_toll/...`.
 
 ```text
 lib/
-├── main.dart              Entry point: time zones, runApp
+├── main.dart              Entry point: runApp
 ├── app.dart               NovaTollApp (MaterialApp, theme mode)
 ├── core/
+│   ├── geo_point.dart     Latitude/longitude record
 │   └── formatting.dart    Road names, money and Eastern-time formatting
 ├── data/
 │   └── pricing.dart       PricingService: catalogs, operator adapters, quotes
@@ -31,10 +32,19 @@ lib/
    requests prices from the operators. Stale asynchronous responses are
    discarded by the controller.
 4. Saved trips persist through `shared_preferences`. GPS coordinates are used
-   on the device only and are never sent to toll services.
+   on the device only and are never sent to toll services. The map dot streams
+   positions only while the map is on screen, through its own `ValueNotifier`.
 
 `PricingService` takes an injectable HTTP client, so tests use fixture clients
 instead of the network.
+
+## Map rendering
+
+Sheet drags, pinches and GPS updates must not rebuild the page. Per-frame values
+(sheet extent, map transform, location) are listenables consumed by the smallest
+widget that needs them. Markers are painted by a `Flow` at constant screen size.
+The location dot is placed by a best-fit transform of the artwork, corrected by
+nearby ramps and a few OpenStreetMap landmarks, so it is approximate.
 
 ## Assets
 

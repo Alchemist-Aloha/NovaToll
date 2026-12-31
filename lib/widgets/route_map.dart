@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:nova_toll/core/geo_point.dart';
 import 'package:nova_toll/theme/brand.dart';
 
 /// The supplied 1429 x 1707 artwork with image-calibrated ramp markers.
@@ -17,8 +19,11 @@ class RouteMap extends StatefulWidget {
     this.entryId,
     this.exitId,
     this.reachableIds,
-    this.bottomPadding = 0,
-    this.fitBottomPadding,
+    this.overlayExtent,
+    this.fitBottomPadding = 0,
+    this.location,
+    this.locating = false,
+    this.onLocate,
   });
 
   final List<Map<String, dynamic>> ramps;
@@ -27,14 +32,20 @@ class RouteMap extends StatefulWidget {
   final String? exitId;
   final Set<String>? reachableIds;
 
-  /// Height currently covered by an overlay such as the trip sheet. Only the
-  /// floating map controls follow it; the artwork does not move or rescale.
-  final double bottomPadding;
+  /// Fraction of the map height covered by an overlay such as the trip sheet.
+  /// Only the floating map controls follow it; the artwork does not move.
+  final ValueListenable<double>? overlayExtent;
 
-  /// Bottom inset the artwork is fitted and clamped against. Defaults to
-  /// [bottomPadding]. Pass a fixed value so a moving overlay simply covers
-  /// the map instead of rescaling it.
-  final double? fitBottomPadding;
+  /// Bottom inset the artwork is fitted and clamped against.
+  final double fitBottomPadding;
+
+  /// Device position, or null while unknown. Listened to by the dot alone so
+  /// that GPS updates do not rebuild the map.
+  final ValueListenable<GeoPoint?>? location;
+  final bool locating;
+
+  /// Toggles the location dot. The button is hidden when null.
+  final VoidCallback? onLocate;
 
   @override
   State<RouteMap> createState() => _RouteMapState();
@@ -50,11 +61,44 @@ class _Point {
   final List<Map<String, dynamic>> records;
 }
 
+/// Paints each child centered on its map position at a constant screen size.
+/// Zooming therefore only repaints; no marker is rebuilt or laid out.
+class _MarkerDelegate extends FlowDelegate {
+  _MarkerDelegate(this.transform, this.positions) : super(repaint: transform);
+  final TransformationController transform;
+  final List<Offset> positions;
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    final scale = 1 / transform.value.getMaxScaleOnAxis();
+    for (var i = 0; i < context.childCount; i++) {
+      final size = context.getChildSize(i)!;
+      context.paintChild(
+        i,
+        transform: Matrix4.diagonal3Values(scale, scale, 1)
+          ..setTranslationRaw(
+            positions[i].dx - size.width / 2 * scale,
+            positions[i].dy - size.height / 2 * scale,
+            0,
+          ),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MarkerDelegate oldDelegate) =>
+      transform != oldDelegate.transform ||
+      !listEquals(positions, oldDelegate.positions);
+}
+
 class _RouteMapState extends State<RouteMap> {
   static const _mapWidth = 1429.0;
   static const _mapHeight = 1707.0;
   final _controller = TransformationController();
-  double _scale = 1;
   Size _viewport = Size.zero;
   bool _didFit = false;
   Size _fittedViewport = Size.zero;
@@ -67,7 +111,10 @@ class _RouteMapState extends State<RouteMap> {
   bool _fitPending = false;
   static const _minimumUsableHeight = 80.0;
 
-  double get _fitPadding => widget.fitBottomPadding ?? widget.bottomPadding;
+  late List<_Point> _points;
+  late List<(GeoPoint, Offset)> _controlPoints;
+
+  double get _fitPadding => widget.fitBottomPadding;
 
   double get _usableHeight => math.max(
     _minimumUsableHeight,
@@ -75,8 +122,8 @@ class _RouteMapState extends State<RouteMap> {
   );
 
   /// Map height left visible above the overlay, for placing controls.
-  double get _visibleHeight =>
-      _viewport.height - _mapInset * 2 - widget.bottomPadding;
+  double _visibleHeight(double overlay) =>
+      _viewport.height * (1 - overlay) - _mapInset * 2;
 
   double get _minimumScale => math.min(
     (_viewport.width - _mapInset * 2) / _mapWidth,
@@ -87,6 +134,28 @@ class _RouteMapState extends State<RouteMap> {
   void initState() {
     super.initState();
     _controller.addListener(_onTransform);
+    _indexRamps();
+  }
+
+  @override
+  void didUpdateWidget(RouteMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.ramps, widget.ramps)) _indexRamps();
+  }
+
+  void _indexRamps() {
+    _points = _groupPoints();
+    _controlPoints = [
+      ..._landmarks,
+      for (final ramp in widget.ramps)
+        if ((
+              double.tryParse('${ramp['latitude']}'),
+              double.tryParse('${ramp['longitude']}'),
+              _position(ramp),
+            )
+            case (final latitude?, final longitude?, [final x, final y]))
+          ((latitude: latitude, longitude: longitude), Offset(x, y)),
+    ];
   }
 
   @override
@@ -136,10 +205,6 @@ class _RouteMapState extends State<RouteMap> {
       _normalizing = true;
       _controller.value = normalized;
       _normalizing = false;
-    }
-    final next = normalized.getMaxScaleOnAxis();
-    if ((next - _scale).abs() > .000001 && mounted) {
-      setState(() => _scale = next);
     }
   }
 
@@ -285,7 +350,52 @@ class _RouteMapState extends State<RouteMap> {
     return [0, 0];
   }
 
-  List<_Point> get _points {
+  /// Public OpenStreetMap coordinates for places without a located ramp.
+  static const _landmarks = <(GeoPoint, Offset)>[
+    ((latitude: 38.818, longitude: -77.6405), Offset(140, 443)), // Haymarket
+    ((latitude: 38.8, longitude: -77.605), Offset(239, 500)), // Gainesville
+    ((latitude: 38.8015, longitude: -77.518), Offset(415, 468)), // Sudley Rd
+    ((latitude: 38.8442, longitude: -77.434), Offset(510, 376)), // Route 28
+    ((latitude: 38.8534, longitude: -77.3942), Offset(568, 352)), // Route 286
+    ((latitude: 38.861, longitude: -77.353), Offset(712, 311)), // Route 50
+    ((latitude: 38.8687, longitude: -77.3099), Offset(805, 282)), // Route 123
+    ((latitude: 38.878, longitude: -77.265), Offset(869, 266)), // Vaden Dr
+    ((latitude: 38.7509, longitude: -77.4753), Offset(433, 603)), // Manassas
+    ((latitude: 38.9695, longitude: -77.3859), Offset(622, 27)), // Herndon
+    ((latitude: 38.8513, longitude: -77.0397), Offset(1308, 325)), // DCA
+    ((latitude: 38.3001, longitude: -77.4571), Offset(458, 1626)), // F'burg
+  ];
+
+  /// Least-squares fit of the artwork to geographic coordinates.
+  static Offset _affine(GeoPoint p) {
+    final north = p.latitude - 38.7, east = p.longitude + 77.3;
+    return Offset(
+      785.5 - 63.6 * north + 1919.5 * east,
+      709.9 - 2386 * north - 4.3 * east,
+    );
+  }
+
+  /// Approximate artwork position of [location], or null outside the map.
+  ///
+  /// The artwork is not to scale, so the overall fit is corrected by the
+  /// distance-weighted error at nearby known places.
+  Offset? _project(GeoPoint location) {
+    var correction = Offset.zero;
+    var total = 0.0;
+    for (final (place, position) in _controlPoints) {
+      final north = place.latitude - location.latitude;
+      final east = (place.longitude - location.longitude) * .78;
+      final weight = 1 / (north * north + east * east + 1e-8);
+      correction += (position - _affine(place)) * weight;
+      total += weight;
+    }
+    final result = _affine(location) + correction / total;
+    return (Offset.zero & const Size(_mapWidth, _mapHeight)).contains(result)
+        ? result
+        : null;
+  }
+
+  List<_Point> _groupPoints() {
     final groups = <String, List<Map<String, dynamic>>>{};
     for (final ramp in widget.ramps) {
       final label = _normalize(
@@ -333,7 +443,7 @@ class _RouteMapState extends State<RouteMap> {
     _fittedViewport = _viewport;
     _fittedBottomPadding = _fitPadding;
     _userInteracted = false;
-    if (mounted) setState(() => _didFit = true);
+    _didFit = true;
   }
 
   void _scheduleFit() {
@@ -363,7 +473,7 @@ class _RouteMapState extends State<RouteMap> {
       _fit();
       return;
     }
-    final visible = _visibleHeight
+    final visible = _visibleHeight(widget.overlayExtent?.value ?? 0)
         .clamp(_minimumUsableHeight, _usableHeight)
         .toDouble();
     final center = Offset(_viewport.width / 2, _mapInset + visible / 2);
@@ -451,9 +561,10 @@ class _RouteMapState extends State<RouteMap> {
 
   @override
   Widget build(BuildContext context) {
-    final points = _points.where(
-      (point) => _reachable(point) || _selected(point, widget.entryId),
-    );
+    final points = [
+      for (final point in _points)
+        if (_reachable(point) || _selected(point, widget.entryId)) point,
+    ];
     return LayoutBuilder(
       builder: (context, constraints) {
         final window = MediaQuery.sizeOf(context);
@@ -477,106 +588,58 @@ class _RouteMapState extends State<RouteMap> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    InteractiveViewer(
-                      transformationController: _controller,
-                      minScale: _minimumScale,
-                      maxScale: 4,
-                      boundaryMargin: const EdgeInsets.all(double.infinity),
-                      constrained: false,
-                      onInteractionStart: (_) => _userInteracted = true,
-                      panEnabled: true,
-                      scaleEnabled: true,
-                      child: SizedBox(
-                        width: _mapWidth,
-                        height: _mapHeight,
-                        child: Stack(
-                          children: [
-                            Positioned.fill(
-                              child: Image.asset(
+                    // Isolated so a moving sheet does not repaint the map.
+                    RepaintBoundary(
+                      child: InteractiveViewer(
+                        transformationController: _controller,
+                        minScale: _minimumScale,
+                        maxScale: 4,
+                        boundaryMargin: const EdgeInsets.all(double.infinity),
+                        constrained: false,
+                        onInteractionStart: (_) => _userInteracted = true,
+                        child: SizedBox(
+                          width: _mapWidth,
+                          height: _mapHeight,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.asset(
                                 'assets/images/map.png',
                                 fit: BoxFit.fill,
                               ),
-                            ),
-                            for (final point in points)
-                              Positioned(
-                                left:
-                                    point.x -
-                                    _tapDiameter / 2 / _scale.clamp(.01, 100),
-                                top:
-                                    point.y -
-                                    _tapDiameter / 2 / _scale.clamp(.01, 100),
-                                child: _marker(point),
+                              Flow.unwrapped(
+                                clipBehavior: Clip.none,
+                                delegate: _MarkerDelegate(_controller, [
+                                  for (final point in points)
+                                    Offset(point.x, point.y),
+                                ]),
+                                children: [
+                                  for (final point in points) _marker(point),
+                                ],
                               ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (_visibleHeight >= 232)
-                      Positioned(
-                        right: 12,
-                        bottom: 16 + widget.bottomPadding,
-                        child: Column(
-                          children: [
-                            _mapButton(
-                              Icons.search,
-                              _showSearch,
-                              'Search ramps',
-                            ),
-                            const SizedBox(height: 8),
-                            _mapButton(Icons.add, () => _zoom(1.5), 'Zoom in'),
-                            const SizedBox(height: 8),
-                            _mapButton(
-                              Icons.remove,
-                              () => _zoom(1 / 1.5),
-                              'Zoom out',
-                            ),
-                            if (showFullMap) ...[
-                              const SizedBox(height: 8),
-                              _mapButton(Icons.fit_screen, _fit, 'Full map'),
+                              if (widget.location case final location?)
+                                _locationLayer(location),
                             ],
-                          ],
-                        ),
-                      )
-                    else
-                      Positioned(
-                        right: 12,
-                        bottom: 16 + widget.bottomPadding,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _mapButton(
-                              Icons.search,
-                              _showSearch,
-                              'Search ramps',
-                            ),
-                          ],
-                        ),
-                      ),
-                    Positioned(
-                      left: 12,
-                      right: 72,
-                      bottom: 12 + widget.bottomPadding,
-                      child: Align(
-                        alignment: Alignment.bottomLeft,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Brand.white.withValues(alpha: .94),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: Brand.line),
-                          ),
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 5,
-                            ),
-                            child: Text(
-                              'Illustrative map · not to scale',
-                              style: TextStyle(fontSize: 12, color: Brand.ink),
-                            ),
                           ),
                         ),
                       ),
                     ),
+                    _overlay(showFullMap),
+                    if (widget.onLocate case final onLocate?)
+                      Positioned(
+                        left: 12,
+                        top: 12,
+                        child: _mapButton(
+                          widget.locating
+                              ? Icons.my_location
+                              : Icons.location_searching,
+                          onLocate,
+                          widget.locating
+                              ? 'Hide my location'
+                              : 'Show my location',
+                          selected: widget.locating,
+                        ),
+                      ),
                   ],
                 ),
               );
@@ -587,8 +650,124 @@ class _RouteMapState extends State<RouteMap> {
     );
   }
 
+  /// Zoom controls and caption, kept just above the overlay. The widgets are
+  /// built once here; a moving overlay only changes their padding.
+  Widget _overlay(bool showFullMap) {
+    final search = _mapButton(Icons.search, _showSearch, 'Search ramps');
+    final controls = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        search,
+        const SizedBox(height: 8),
+        _mapButton(Icons.add, () => _zoom(1.5), 'Zoom in'),
+        const SizedBox(height: 8),
+        _mapButton(Icons.remove, () => _zoom(1 / 1.5), 'Zoom out'),
+        if (showFullMap) ...[
+          const SizedBox(height: 8),
+          _mapButton(Icons.fit_screen, _fit, 'Full map'),
+        ],
+      ],
+    );
+    final caption = _caption();
+    Widget place(double overlay) => Stack(
+      children: [
+        Positioned(
+          right: 12,
+          bottom: 16 + _viewport.height * overlay,
+          child: _visibleHeight(overlay) >= 232 ? controls : search,
+        ),
+        // Below this height the caption would meet the location button.
+        if (_visibleHeight(overlay) >= 120)
+          Positioned(
+            left: 12,
+            right: 72,
+            bottom: 12 + _viewport.height * overlay,
+            child: caption,
+          ),
+      ],
+    );
+    final extent = widget.overlayExtent;
+    return extent == null
+        ? place(0)
+        : ValueListenableBuilder(
+            valueListenable: extent,
+            builder: (_, overlay, _) => place(overlay),
+          );
+  }
+
+  Widget _caption() => Align(
+    alignment: Alignment.bottomLeft,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: Brand.white.withValues(alpha: .94),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: Brand.line),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        child: ListenableBuilder(
+          listenable: Listenable.merge([widget.location]),
+          builder: (_, _) {
+            final location = widget.location?.value;
+            return Text(
+              !widget.locating
+                  ? 'Illustrative map · not to scale'
+                  : location == null
+                  ? 'Finding your location…'
+                  : _project(location) == null
+                  ? 'Your location is outside this map'
+                  : 'Illustrative map · location approximate',
+              style: const TextStyle(fontSize: 12, color: Brand.ink),
+            );
+          },
+        ),
+      ),
+    ),
+  );
+
+  Widget _locationLayer(ValueListenable<GeoPoint?> location) => IgnorePointer(
+    child: ValueListenableBuilder(
+      valueListenable: location,
+      builder: (_, value, _) {
+        final position = value == null ? null : _project(value);
+        return Flow.unwrapped(
+          clipBehavior: Clip.none,
+          delegate: _MarkerDelegate(_controller, [?position]),
+          children: [
+            if (position != null)
+              Semantics(
+                label: 'Your approximate location',
+                child: Container(
+                  key: const ValueKey('my-location'),
+                  width: 36,
+                  height: 36,
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Brand.location.withValues(alpha: .25),
+                  ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Brand.location,
+                      border: Border.all(color: Brand.white, width: 2.5),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    ),
+  );
+
   // Local Elevation Rule: map controls are one of two places with shadows.
-  Widget _mapButton(IconData icon, VoidCallback onPressed, String tooltip) {
+  Widget _mapButton(
+    IconData icon,
+    VoidCallback onPressed,
+    String tooltip, {
+    bool selected = false,
+  }) {
     final colors = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -611,7 +790,7 @@ class _RouteMapState extends State<RouteMap> {
             icon: Icon(icon),
             style: IconButton.styleFrom(
               backgroundColor: colors.surfaceContainerLowest,
-              foregroundColor: colors.onSurface,
+              foregroundColor: selected ? colors.tertiary : colors.onSurface,
               side: BorderSide(color: colors.outlineVariant),
             ),
           ),
@@ -646,13 +825,13 @@ class _RouteMapState extends State<RouteMap> {
             : null,
         child: SizedBox(
           key: ValueKey('ramp-hit:${point.key}'),
-          width: _tapDiameter / _scale.clamp(.01, 100),
-          height: _tapDiameter / _scale.clamp(.01, 100),
+          width: _tapDiameter,
+          height: _tapDiameter,
           child: Center(
             child: Container(
               key: ValueKey('ramp-marker:${point.key}'),
-              width: (origin || exit ? 34 : 20) / _scale.clamp(.01, 100),
-              height: (origin || exit ? 34 : 20) / _scale.clamp(.01, 100),
+              width: (origin || exit ? 34 : 20),
+              height: (origin || exit ? 34 : 20),
               // Fixed brand colors: the artwork is light in both themes.
               // Usable dots are off-white with navy outlines, unavailable
               // dots gray, entry A navy and exit B coral.
@@ -671,21 +850,21 @@ class _RouteMapState extends State<RouteMap> {
                       : reachable
                       ? Brand.ink
                       : Brand.unavailable,
-                  width: (origin || exit ? 3 : 2.5) / _scale.clamp(.01, 100),
+                  width: (origin || exit ? 3 : 2.5),
                 ),
                 boxShadow: origin || exit
                     ? [
                         BoxShadow(
                           color: Brand.ink.withValues(alpha: .35),
-                          blurRadius: 6 / _scale.clamp(.01, 100),
-                          offset: Offset(0, 2 / _scale.clamp(.01, 100)),
+                          blurRadius: 6,
+                          offset: Offset(0, 2),
                         ),
                       ]
                     : null,
               ),
               child: (origin || exit)
                   ? Padding(
-                      padding: EdgeInsets.all(6 / _scale.clamp(.01, 100)),
+                      padding: EdgeInsets.all(6),
                       child: FittedBox(
                         child: Text(
                           origin ? 'A' : 'B',
