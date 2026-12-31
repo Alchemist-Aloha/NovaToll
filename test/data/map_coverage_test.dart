@@ -19,25 +19,14 @@ void main() {
     client = MockClient((request) async {
       expect(request.url.host, 'ride66express.com');
       expect(request.headers['X-Requested-With'], 'XMLHttpRequest');
+      final gantries = {
+        for (final MapEntry(:key, :value) in request.bodyFields.entries)
+          if (key.contains('gantry_id') && value.isNotEmpty) value,
+      };
       return http.Response(
         jsonEncode({
           'success': true,
-          'data': {
-            'curl_response': {
-              'rates': [
-                for (var id = 400; id <= 425; id++)
-                  {
-                    'rateEndDate': '2026-10-15T06:00:00Z',
-                    'gantry': {
-                      'gantryId': id,
-                      'vehicleClasses': [
-                        {'rateAmountTag': 1.25},
-                      ],
-                    },
-                  },
-              ],
-            },
-          },
+          'data': {'totaldue': (gantries.length * 1.25).toStringAsFixed(2)},
         }),
         200,
       );

@@ -100,20 +100,7 @@ class _CrossFixtureClient extends http.BaseClient {
         jsonEncode({
           'success': true,
           'data': {
-            'curl_response': jsonEncode({
-              'rates': [
-                for (final id in ids.isEmpty ? {'400'} : ids)
-                  {
-                    'rateEndDate': '2099-01-01T00:00:00Z',
-                    'gantry': {
-                      'gantryId': id,
-                      'vehicleClasses': [
-                        {'rateAmountTag': '1.00'},
-                      ],
-                    },
-                  },
-              ],
-            }),
+            'totaldue': (ids.isEmpty ? 1 : ids.length).toStringAsFixed(2),
           },
         }),
         200,
